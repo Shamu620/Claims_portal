@@ -560,7 +560,8 @@ html {
         width: 89%;
       }
 
-      .field > div > span {
+      .field > div > span,
+      .field > div > .view-password-btn {
         width: 10%;
         display: flex;
         align-items: center;
@@ -570,6 +571,12 @@ html {
         border-radius: 4px;
         border: 1px solid #bfc3ca;
         cursor: pointer
+      }
+
+      .field > div > .view-password-btn {
+        height: 2.5rem;
+        padding: 0;
+        font: inherit;
       }
 
       .dlg-hint {

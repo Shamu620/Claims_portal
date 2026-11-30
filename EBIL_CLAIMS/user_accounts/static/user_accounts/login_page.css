@@ -309,7 +309,8 @@
         background-color: transparent;
       }
 
-      .parent-input-box > div > span {
+      .parent-input-box > div > span,
+      .parent-input-box > div > .view-password-btn {
         height: 100%;
         display: flex;
         align-items: center;
@@ -317,6 +318,13 @@
         cursor: pointer;
         background: inherit;
         width: 10%;
+      }
+
+      .parent-input-box > div > .view-password-btn {
+        border: none;
+        border-radius: inherit;
+        padding: 0;
+        font: inherit;
       }
 
       .parent-input-box > div:focus-within {

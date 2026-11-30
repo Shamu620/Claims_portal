@@ -1,8 +1,19 @@
-from django.contrib.auth.models import User
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers
-from .models import Claim, MotorDetail, Non_MotorDetail, Credit_LifeDetail
+
+from .models import Claim, Credit_LifeDetail, MotorDetail, Non_MotorDetail
+
+# Nullable fields where an empty string from an HTML input means "cleared".
+NULLABLE_EMPTY_AS_NONE = (
+    'date_fully_documented', 'closure_date', 'date_dv_issued', 'date_dv_returned',
+    'sub_status', 'sum_insured', 'dv_amount', 'amount_paid',
+)
+
+# Fields the client may never write directly.
+CLAIM_READ_ONLY_FIELDS = ('id', 'tat_cl', 'tat_dv', 'created_at', 'updated_at')
+
+MONEY_FIELD_KWARGS = {'min_value': 0, 'required': False, 'allow_null': True}
 
 
 class MotorDetailSerializer(serializers.ModelSerializer):
@@ -10,151 +21,165 @@ class MotorDetailSerializer(serializers.ModelSerializer):
         model = MotorDetail
         exclude = ('claim',)
 
+
 class Non_MotorDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = Non_MotorDetail
         exclude = ('claim',)
+
 
 class Credit_LifeDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = Credit_LifeDetail
         exclude = ('claim',)
 
-class ClaimMotorSerializer(serializers.ModelSerializer):
+
+class BaseClaimSerializer(serializers.ModelSerializer):
+    """Shared create/update/validation logic for the three claim categories.
+
+    Subclasses set `category`, `detail_field` (the related_name) and
+    `detail_model`.
+    """
+    category_value = None
+    detail_field = None
+    detail_model = None
+
+    class Meta:
+        model = Claim
+        fields = '__all__'
+        read_only_fields = CLAIM_READ_ONLY_FIELDS
+        extra_kwargs = {
+            'sum_insured': MONEY_FIELD_KWARGS,
+            'dv_amount': MONEY_FIELD_KWARGS,
+            'amount_paid': MONEY_FIELD_KWARGS,
+        }
+
+    # ---- input normalisation -------------------------------------------------
+    def to_internal_value(self, data):
+        if hasattr(data, 'copy'):
+            data = data.copy()
+        if isinstance(data, dict):
+            for key in NULLABLE_EMPTY_AS_NONE:
+                if key in data and isinstance(data[key], str) and data[key].strip() == '':
+                    data[key] = None
+            # Never let the client write these, even if sent.
+            for key in CLAIM_READ_ONLY_FIELDS:
+                data.pop(key, None)
+            detail = data.get(self.detail_field)
+            if isinstance(detail, dict):
+                detail = {k: (None if isinstance(v, str) and v.strip() == '' and k == 'assessor' else v)
+                          for k, v in detail.items()}
+                data[self.detail_field] = detail
+        return super().to_internal_value(data)
+
+    def validate_category(self, value):
+        if value != self.category_value:
+            raise serializers.ValidationError(f"Category must be '{self.category_value}'.")
+        if self.instance is not None and value != self.instance.category:
+            raise serializers.ValidationError('The category of an existing claim cannot be changed.')
+        return value
+
+    # ---- cross-field validation ---------------------------------------------
+    def validate(self, attrs):
+        instance = self.instance
+
+        def current(name):
+            if name in attrs:
+                return attrs[name]
+            return getattr(instance, name, None) if instance is not None else None
+
+        def touched(*names):
+            # On create, validate everything. On update, only re-validate rules
+            # whose inputs changed, so legacy rows can still be edited.
+            return instance is None or any(n in attrs for n in names)
+
+        errors = {}
+        intimation = current('intimation_date')
+        loss = current('date_of_loss')
+        closure = current('closure_date')
+        dv_issued = current('date_dv_issued')
+        dv_returned = current('date_dv_returned')
+        status = current('status')
+
+        if loss and intimation and loss > intimation and touched('date_of_loss', 'intimation_date'):
+            errors['date_of_loss'] = 'The date of loss cannot be after the intimation date.'
+        if closure and intimation and closure < intimation and touched('closure_date', 'intimation_date'):
+            errors['closure_date'] = 'The closure date cannot be before the intimation date.'
+        if dv_issued and intimation and dv_issued < intimation and touched('date_dv_issued', 'intimation_date'):
+            errors['date_dv_issued'] = 'The DV issue date cannot be before the intimation date.'
+        if dv_returned and dv_issued and dv_returned < dv_issued and touched('date_dv_returned', 'date_dv_issued'):
+            errors['date_dv_returned'] = 'The DV return date cannot be before the DV issue date.'
+        if status == 'Closed' and not closure and touched('status', 'closure_date'):
+            errors['closure_date'] = 'A closed claim must have a closure date.'
+
+        if errors:
+            raise serializers.ValidationError(errors)
+        return attrs
+
+    # ---- persistence ---------------------------------------------------------
+    def create(self, validated_data):
+        detail_data = validated_data.pop(self.detail_field, None)
+        if not detail_data:
+            raise serializers.ValidationError({self.detail_field: ['This field is required.']})
+        with transaction.atomic():  # claim + detail row are saved together or not at all
+            claim = Claim.objects.create(**validated_data)
+            self.detail_model.objects.create(claim=claim, **detail_data)
+        return claim
+
+    def update(self, instance, validated_data):
+        detail_data = validated_data.pop(self.detail_field, None)
+        validated_data.pop('category', None)  # immutable after creation
+        with transaction.atomic():
+            for key, value in validated_data.items():
+                setattr(instance, key, value)
+            instance.save()
+            if detail_data:
+                try:
+                    detail_instance = getattr(instance, self.detail_field)
+                except self.detail_model.DoesNotExist:
+                    detail_instance = self.detail_model(claim=instance)
+                for key, value in detail_data.items():
+                    setattr(detail_instance, key, value)
+                try:
+                    detail_instance.full_clean(exclude=['claim'])
+                except DjangoValidationError as exc:
+                    raise serializers.ValidationError({self.detail_field: exc.message_dict})
+                detail_instance.save()
+        return instance
+
+
+class ClaimMotorSerializer(BaseClaimSerializer):
+    category_value = 'Motor'
+    detail_field = 'motor_details'
+    detail_model = MotorDetail
     motor_details = MotorDetailSerializer(required=True, partial=True)
-    class Meta:
-        model = Claim
-        fields = '__all__'
+
+    class Meta(BaseClaimSerializer.Meta):
+        pass
 
 
-    def create(self, validated_data):
-        motor_data = validated_data.pop('motor_details', None)
-        claim = Claim.objects.create(**validated_data)
-        if motor_data:
-            if motor_data.get('registration_number'):
-                motor_data['registration_number'] = motor_data['registration_number'].upper()
-            MotorDetail.objects.create(claim=claim, **motor_data)
-        return claim
-
-    def update(self, instance, validated_data):
-        motor_data = validated_data.pop('motor_details', None)
-        for key, value in validated_data.items():
-            setattr(instance, key, value)
-        instance.save()
-        if motor_data:
-            detail_instance, _ = MotorDetail.objects.get_or_create(claim=instance) #get_or_create returns a tuple: (object, created(True-if none existed, False-if existed).
-            for key, value in motor_data.items(): #In Python, .items() is a built-in method used on dictionaries. It extracts all the key-value pairs from the dictionary so you can iterate (loop) through them together.
-                setattr(detail_instance, key, value)
-            detail_instance.save()
-        return instance
-
- #=======================
-
-
-# def update(self, instance, validated_data):
-#     credit_life_data = validated_data.pop('credit_life_details', None)
-#     # Update Claim fields
-#     for key, value in validated_data.items():
-#         setattr(instance, key, value)
-#     instance.save()
-#     # Update nested Credit_LifeDetail partially
-#     if credit_life_data:
-#         detail_instance, _ = Credit_LifeDetail.objects.get_or_create(claim=instance) 👉 get_or_create always returns two things:1.The object itself (detail_instance), 2. A boolean (created) that says whether it was newly made (True) or just fetched (False). 👉 In your code, you’re only keeping the object (detail_instance) and ignoring the boolean (that’s why _ is used).
-#         for key, value in credit_life_data.items():
-#             setattr(detail_instance, key, value)
-#         detail_instance.save()
-#     return instance
-#=======================
-#=======================OR=========================================================
-    # def update(self, instance, validated_data):
-    #     motor_data = validated_data.pop('motor_details', None)
-    #     # Update the Claim fields
-    #     instance = super().update(instance, validated_data)
-    #     # Update or create the related MotorDetail
-    #     if motor_data:
-    #         MotorDetail.objects.update_or_create(
-    #             claim=instance, defaults=motor_data)
-    #     return instance
-
-class ClaimNon_MotorSerializer(serializers.ModelSerializer):
+class ClaimNon_MotorSerializer(BaseClaimSerializer):
+    category_value = 'Non_Motor'
+    detail_field = 'non_motor_details'
+    detail_model = Non_MotorDetail
     non_motor_details = Non_MotorDetailSerializer(required=True, partial=True)
-    class Meta:
-        model = Claim
-        fields = '__all__'
 
-    def create(self, validated_data):
-        non_motor_data = validated_data.pop('non_motor_details', None)
-        claim = Claim.objects.create(**validated_data)
-        if non_motor_data:
-            Non_MotorDetail.objects.create(claim=claim, **non_motor_data)
-        return claim
+    class Meta(BaseClaimSerializer.Meta):
+        pass
 
-    def update(self, instance, validated_data):
-        non_motor_data = validated_data.pop('non_motor_details', None)
-        for key, value in validated_data.items():
-            setattr(instance, key, value)
-        instance.save()
-        if non_motor_data:
-            detail_instance, _ = Non_MotorDetail.objects.get_or_create(claim=instance)
-            for key, value in non_motor_data.items():
-                setattr(detail_instance, key, value)
-        return instance
 
-class ClaimCredit_LifeSerializer(serializers.ModelSerializer):
+class ClaimCredit_LifeSerializer(BaseClaimSerializer):
+    category_value = 'Credit_Life'
+    detail_field = 'credit_life_details'
+    detail_model = Credit_LifeDetail
     credit_life_details = Credit_LifeDetailSerializer(required=True, partial=True)
-    class Meta:
-        model = Claim
-        fields = '__all__'
 
-    def create(self, validated_data):
-        credit_life_data = validated_data.pop('credit_life_details', None)
-        claim = Claim.objects.create(**validated_data)
-        if credit_life_data:
-            Credit_LifeDetail.objects.create(claim=claim, **credit_life_data)
-        return claim
-
-    def update(self, instance, validated_data):
-        credit_life_data = validated_data.pop('credit_life_details', None)
-        for key, value in validated_data.items():
-            setattr(instance, key, value)
-        instance.save()
-        if credit_life_data:
-            detail_instance, _ = Credit_LifeDetail.objects.get_or_create(claim=instance)
-            for key, value in credit_life_data.items():
-                setattr(detail_instance, key, value)
-            detail_instance.save()
-        return instance
-
-    # def update(self, instance, validated_data):
-    #     credit_life_data = validated_data.pop('credit_life_details', None)
-    #     for key, value in validated_data.items():
-    #         setattr(instance, key, value)
-    #     instance.save()
-    #     if credit_life_data:
-             #Credit_LifeDetail.objects.update_or_create(claim=instance, defaults=credit_life_data)
+    class Meta(BaseClaimSerializer.Meta):
+        pass
 
 
-
-
-    #
-    # def create(self, validated_data):
-    #     more_user_details = validated_data.pop('more_user_details', None)
-    #     if validated_data['username']:
-    #         validated_data.pop('username')
-    #     validated_data['username'] = f"{validated_data['first_name'][0] if validated_data['first_name'] else ""}+{validated_data['last_name'][0] if validated_data['last_name'] else ""}+{more_user_details['pf'] if validated_data['pf'] else ""}"
-    #     user_data=User.objects.create_user(**validated_data)
-    #     if more_user_details is not None:
-    #         MoreUserDetails.objects.create(details = user_data, **more_user_details)
-    #     return f"Successfully made {validated_data['first_name'] if validated_data['first_name'] else ""} + {validated_data['last_name'] if validated_data['last_name'] else ""} as {validated_data['username'] if validated_data['username'] else ""}" #DO not return the validated data as it contains hardcoded data
-    #
-    # def update(self, instance, validated_data):
-    #     more_user_details = validated_data.pop('more_user_details', None)
-    #     for key, value in validated_data.items():
-    #         setattr(instance, key, value)
-    #         instance.save()
-    #     if more_user_details is not None:
-    #         detail_instance, _ = MoreUserDetails.objects.get_or_create(details=instance)
-    #         for key, value in more_user_details.items():
-    #             setattr(detail_instance, key, value)
-    #         detail_instance.save()
-    #     return f"Successfully updated {validated_data['first_name'] if validated_data['first_name'] else ""} + {validated_data['last_name'] if validated_data['last_name'] else ""}"
+SERIALIZER_BY_CATEGORY = {
+    'Motor': ClaimMotorSerializer,
+    'Non_Motor': ClaimNon_MotorSerializer,
+    'Credit_Life': ClaimCredit_LifeSerializer,
+}

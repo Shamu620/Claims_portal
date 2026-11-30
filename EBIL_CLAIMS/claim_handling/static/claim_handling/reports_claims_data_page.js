@@ -2,7 +2,9 @@ const loadingDialog = document.getElementById('loading-dialog');
     const totalClaimsDownloadBtn = document.getElementById('total-claims-download-btn');
     const closedClaimsDownloadBtn = document.getElementById('closed-claims-download-btn');
     const pendingClaimsDownloadBtn = document.getElementById('pending-claims-download-btn');
-    let searchTimeout;
+    // One debounce timer per search box so they don't cancel each other.
+    const searchTimeouts = { total: null, closed: null, pending: null };
+    const SEARCH_DEBOUNCE_MS = 350;
     let filteringPayload = {};
     let totalClaimsRows;
     let closedClaimsRows;
@@ -160,25 +162,115 @@ const loadingDialog = document.getElementById('loading-dialog');
   return "No";
 }
 
+    let resizeTimer;
     $(window).on('resize', function(){
-        if($.fn.DataTable.isDataTable('#total-claims-table')){
-            $('#total-claims-table').DataTable().columns.adjust();
-        };
-
-        if($.fn.DataTable.isDataTable('#closed-claims-table')){
-            $('#closed-claims-table').DataTable().columns.adjust();
-        };
-
-        if($.fn.DataTable.isDataTable('#pending-claims-table')){
-            $('#pending-claims-table').DataTable().columns.adjust();
-        }
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function(){
+            ['#total-claims-table', '#closed-claims-table', '#pending-claims-table'].forEach(function(selector){
+                if($.fn.DataTable.isDataTable(selector)){
+                    $(selector).DataTable().columns.adjust();
+                }
+            });
+        }, 150); // debounce so it's not firing on every pixel of a drag-resize
     });
 
-    function changeCategoriesToUserFriendly(category){
-        if (category ==="Non_Motor"){return "Non-Motor"};
-        if(category ==="Motor"){return "Motor"};
-        if(category ==="Credit_Life"){return "Credit Life"}
+    // Escape server text before DataTables writes it with innerHTML.
+    function escapeCellHtml(value){
+        if (value === null || value === undefined) return "";
+        return String(value).replace(/[&<>"']/g, function(ch){
+            return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+        });
+    }
 
+    // Map stored category values to display text; unknown values fall back to the raw value.
+    function changeCategoriesToUserFriendly(category){
+        if (category === "Non_Motor") return "Non-Motor";
+        if (category === "Motor") return "Motor";
+        if (category === "Credit_Life") return "Credit Life";
+        if (category === "Legal") return "Legal";
+        return (category === null || category === undefined) ? "" : String(category);
+    }
+
+    const textRender = DataTable.render.text();
+    const categoryRender = (data) => escapeCellHtml(changeCategoriesToUserFriendly(data));
+
+    // Turn a failed fetch() Response into a readable, plain-text message.
+    // Never assumes JSON (proxy/server errors can be HTML) and never shows raw bodies.
+    async function readableFetchError(response, fallback){
+        if (typeof window.readErrorLines === "function"){
+            const lines = await window.readErrorLines(response, fallback);
+            return lines.join("\n");
+        }
+        try{
+            const contentType = response.headers.get("Content-Type") || "";
+            if (contentType.indexOf("application/json") !== -1){
+                const body = await response.json();
+                if (body && typeof body.error === "string" && body.error) return body.error;
+            }
+        } catch(e){ /* fall through to the generic message */ }
+        return fallback;
+    }
+
+    // Plain-text message for a failed jQuery request (used by the downloads).
+    function readableXhrError(xhr, fallback){
+        if (typeof window.xhrErrorLines === "function"){
+            return window.xhrErrorLines(xhr, fallback).join("\n");
+        }
+        return fallback;
+    }
+
+    // Fetch the details for one row and open the matching dialog.
+    // The loading modal is closed on every outcome (success, HTTP error, network failure).
+    async function openClaimDetails(reportType, rowData){
+        const claim_id = rowData.id;
+        const claim_category = rowData.category;
+        const url = `/Home/api/${reportType}-claims-details-one/${encodeURIComponent(claim_id)}/${encodeURIComponent(claim_category)}/`;
+        const fallback = `Failed to load the details for claim number ${claim_id}. Please try again.`;
+
+        let data;
+        let errorMessage = null;
+        let staleRow = false;
+        try{
+            loadingDialog.showModal(); //Show the spinner while we wait for the backend
+            const response = await fetch(url, { headers: { "Accept": "application/json" } });
+            if(!response.ok){
+                errorMessage = await readableFetchError(response, fallback);
+                staleRow = response.status === 404;
+            } else {
+                data = await response.json();
+            }
+        } catch(err){
+            errorMessage = fallback + "\nPlease check your network connection.";
+        } finally {
+            if (loadingDialog.open) loadingDialog.close(); //Remove the spinner on every outcome
+        }
+
+        if (errorMessage !== null){
+            if (staleRow){
+                // The claim was closed/changed after the table loaded: refresh the table.
+                alert(errorMessage + "\n\nThe table will refresh to show the latest data.");
+                const tableSelector = `#${reportType}-claims-table`;
+                if ($.fn.DataTable.isDataTable(tableSelector)){
+                    $(tableSelector).DataTable().draw(false);
+                }
+            } else {
+                alert(errorMessage);
+            }
+            return;
+        }
+
+        if(claim_category === "Motor"){
+            populateMotorDetailsDialog(rowData, data);
+        }
+        else if(claim_category === "Non_Motor"){
+            populateNonMotorDetailsDialog(rowData, data);
+        }
+        else if (claim_category === "Credit_Life"){
+            populateCreditLifeDetailsDialog(rowData, data);
+        }
+        else {
+            alert(`Details are not available for ${changeCategoriesToUserFriendly(claim_category) || "this"} claims.`);
+        }
     }
 
 
@@ -218,7 +310,7 @@ const loadingDialog = document.getElementById('loading-dialog');
                     }
                 },
                 error: function(xhr){
-                    console.error("Claims fetch failed:", xhr.responseText);
+                    console.error("Claims fetch failed (HTTP " + xhr.status + ").");
                     alert("Could not load claims. Kindly check your network and try again");
                 }
 
@@ -232,14 +324,14 @@ const loadingDialog = document.getElementById('loading-dialog');
             },
 
             columns: [
-                {data: "name_of_insured", title: "Client"},
-                {data: "status", title: "Status"},
-                {data: "category", title: "Category", render:(data) => changeCategoriesToUserFriendly(data)},
-                {data: "underwriter", title: "Underwriter"},
+                {data: "name_of_insured", title: "Client", render: textRender},
+                {data: "status", title: "Status", render: textRender},
+                {data: "category", title: "Category", render: categoryRender},
+                {data: "underwriter", title: "Underwriter", render: textRender},
                 {data: "intimation_date", title: "Intimation Date", render: (data) => formatDate(data)},
                 {data: "date_of_loss", title: "Date of Loss", render: (data) => formatDate(data)},
-                {data: "handler", title: "Handler"},
-                {data: "branch", title: "Branch"},
+                {data: "handler", title: "Handler", render: textRender},
+                {data: "branch", title: "Branch", render: textRender},
                 {data: "sum_insured", title: "Sum Insured", render: (data) => formatNumberWithCommas(data)},
                 {data: "id", title: "client_id", visible: false}
             ],
@@ -273,16 +365,16 @@ const loadingDialog = document.getElementById('loading-dialog');
         });
 
 
-        $('#total-claims-search').on('keyup change', function () {
-            const inputElement = this;
+        $('#total-claims-search').off('input.reportSearch').on('input.reportSearch', function () {
+            const value = this.value;
 
-            // Clear the previous timeout on every keystroke
-            clearTimeout(searchTimeout);
+            // Clear this box's previous timeout on every keystroke
+            clearTimeout(searchTimeouts.total);
 
-            // Wait 3 seconds after the user stops typing to execute the search
-            searchTimeout = setTimeout(() => {
-                table.search(inputElement.value).draw();
-            }, 300);
+            // Search once the user has stopped typing
+            searchTimeouts.total = setTimeout(() => {
+                if (table.search() !== value) table.search(value).draw();
+            }, SEARCH_DEBOUNCE_MS);
         });
 
         $('#total-claims-status-filter, #total-claims-category-filter, #total-claims-underwriter-filter, #total-claims-handler-filter, #total-claims-branch-filter').on(
@@ -304,52 +396,12 @@ const loadingDialog = document.getElementById('loading-dialog');
 
         const tableBody = captureTableBody();
 
-        tableBody.on('dblclick', 'tr', async function(){
-        const table = $('#total-claims-table').DataTable();
-        const rowData = table.row(this).data();
-        if(!rowData){ return; }
-
-        const claim_id = rowData.id;
-        const claim_category = rowData.category;
-        
-        const url = `/Home/api/total-claims-details-one/${decodeURIComponent(claim_id)}/${decodeURIComponent(claim_category)}/`
-        try{
-            loadingDialog.showModal(); //Show the spinner as we wait the backed fetch (in case of delayals)
-
-            const response = await fetch(url);
-             if(!response.ok){
-                throw new Error(`Failed to load data for claim ${claim_id}: ${response.status}, ${response.statusText}`);
-             }
-
-             const data = await response.json();
-
-             loadingDialog.close(); //Remove the spinner after the data is fetched from the backend
-
-             if(claim_category == "Motor"){
-              populateMotorDetailsDialog(rowData, data);
-             }
-             else if(claim_category == "Non_Motor"){
-              populateNonMotorDetailsDialog(rowData, data);
-             }
-             else if (claim_category == "Credit_Life"){
-              populateCreditLifeDetailsDialog(rowData, data);
-             }
-             else {
-              alert("Invalid category!");
-              return;
-             }
-
-            //  alert(data);
-             console.table(data);
-
-
-        } catch(err){
-            alert(`Failed to load the details for claim number ${claim_id}`);
-            console.log(err)
-        }
-
-        // alert(`dblclick worked and the id is ${claim_id}, and category is ${claim_category}`);
-    });
+        tableBody.on('dblclick', 'tr', function(){
+            const table = $('#total-claims-table').DataTable();
+            const rowData = table.row(this).data();
+            if(!rowData){ return; }
+            openClaimDetails('total', rowData);
+        });
     }
     
     function initClosedClaimsTable(){
@@ -387,7 +439,7 @@ const loadingDialog = document.getElementById('loading-dialog');
                     }
                 },
                 error: function(xhr){
-                    console.error("Claims fetch failed:", xhr.responseText);
+                    console.error("Claims fetch failed (HTTP " + xhr.status + ").");
                     alert("Could not load claims. Kindly check your network and try again");
                 }
 
@@ -401,15 +453,15 @@ const loadingDialog = document.getElementById('loading-dialog');
             },
 
             columns: [
-                {data: "name_of_insured", title: "Client"},
-                {data: "category", title: "Category", render:(data)=> changeCategoriesToUserFriendly(data)},
-                {data: "underwriter", title: "Underwriter"},
+                {data: "name_of_insured", title: "Client", render: textRender},
+                {data: "category", title: "Category", render: categoryRender},
+                {data: "underwriter", title: "Underwriter", render: textRender},
                 {data: "intimation_date", title: "Intimation Date", render: (data) => formatDate(data)},
                 {data: "date_of_loss", title: "Date of Loss", render: (data) => formatDate(data)},
-                {data: "handler", title: "Handler"},
-                {data: "branch", title: "Branch"},
+                {data: "handler", title: "Handler", render: textRender},
+                {data: "branch", title: "Branch", render: textRender},
                 {data: "sum_insured", title: "Sum Insured", render: (data) => formatNumberWithCommas(data)},
-                {data: "sub_status", title: "Sub-status"},
+                {data: "sub_status", title: "Sub-status", render: textRender},
                 {data: "amount_paid", title: "Amount Paid", render: (data) => formatNumberWithCommas(data)},
                 {data: "id", title: "claim_id", visible: false}
             ],
@@ -444,16 +496,15 @@ const loadingDialog = document.getElementById('loading-dialog');
             },
         });
 
-        $('#closed-claims-search').on('keyup change', function () {
-            const inputElement = this;
+        $('#closed-claims-search').off('input.reportSearch').on('input.reportSearch', function () {
+            const value = this.value;
 
-            clearTimeout(searchTimeout);
+            clearTimeout(searchTimeouts.closed);
 
-            searchTimeout = setTimeout(() => {
-                table.search(inputElement.value).draw()}, 300);
-
-            }
-        );
+            searchTimeouts.closed = setTimeout(() => {
+                if (table.search() !== value) table.search(value).draw();
+            }, SEARCH_DEBOUNCE_MS);
+        });
         
         $('#closed-claims-sub-status-filter, #closed-claims-category-filter, #closed-claims-underwriter-filter, #closed-claims-handler-filter, #closed-claims-branch-filter').on(
             'change', function(){
@@ -474,51 +525,12 @@ const loadingDialog = document.getElementById('loading-dialog');
         const tableBody = captureTableBody();
 
         
-        tableBody.on('dblclick', 'tr', async function(){
-        const table = $('#closed-claims-table').DataTable();
-        const rowData = table.row(this).data();
-        if(!rowData){ return; }
-
-        const claim_id = rowData.id;
-        const claim_category = rowData.category;
-        
-        const url = `/Home/api/closed-claims-details-one/${decodeURIComponent(claim_id)}/${decodeURIComponent(claim_category)}/`
-        try{
-            loadingDialog.showModal(); //Show the spinner as we wait the backed fetch (in case of delayals)
-            const response = await fetch(url);
-             if(!response.ok){
-                throw new Error(`Failed to load data for claim ${claim_id}: ${response.status}`);
-             }
-
-             const data = await response.json();
-
-             loadingDialog.close(); //Remove the spinner after the data is fetched from the backend
-
-             if(claim_category == "Motor"){
-              populateMotorDetailsDialog(rowData, data);
-             }
-             else if(claim_category == "Non_Motor"){
-              populateNonMotorDetailsDialog(rowData, data);
-             }
-             else if (claim_category == "Credit_Life"){
-              populateCreditLifeDetailsDialog(rowData, data);
-             }
-             else {
-              alert("Invalid category!");
-              return;
-             }
-
-            //  alert(data);
-             console.table(data);
-
-
-        } catch(err){
-            alert(`Failed to load the details for claim number ${claim_id}`);
-            console.log(err)
-        }
-
-        // alert(`dblclick worked and the id is ${claim_id}, and category is ${claim_category}`);
-    });
+        tableBody.on('dblclick', 'tr', function(){
+            const table = $('#closed-claims-table').DataTable();
+            const rowData = table.row(this).data();
+            if(!rowData){ return; }
+            openClaimDetails('closed', rowData);
+        });
     }
 
     function initPendingClaimsTable(){
@@ -556,7 +568,7 @@ const loadingDialog = document.getElementById('loading-dialog');
                     }
                 },
                 error: function(xhr){
-                    console.error("Claims fetch failed:", xhr.responseText);
+                    console.error("Claims fetch failed (HTTP " + xhr.status + ").");
                     alert("Could not load claims. Kindly check your network and try again");
                 }
 
@@ -570,17 +582,17 @@ const loadingDialog = document.getElementById('loading-dialog');
             },
 
             columns: [
-                {data: "name_of_insured", title: "Client"},
-                {data: "category", title: "Category",  render:(data)=> changeCategoriesToUserFriendly(data)},
-                {data: "underwriter", title: "Underwriter"},
+                {data: "name_of_insured", title: "Client", render: textRender},
+                {data: "category", title: "Category", render: categoryRender},
+                {data: "underwriter", title: "Underwriter", render: textRender},
                 {data: "intimation_date", title: "Intimation Date", render: (data) => formatDate(data)},
                 {data: "date_of_loss", title: "Date of Loss", render: (data) => formatDate(data)},
-                {data: "days_pending", title: "Days Pending"},
+                {data: "days_pending", title: "Days Pending", render: textRender},
                 {data: "documented", title: "Documented?", render: (data) => changeBooleanToYesOrNo(data)},
                 {data: "date_fully_documented", title: "Date Documented", render:(data)=> formatDate(data)},
-                {data: "handler", title: "Handler"},
-                {data: "branch", title: "Branch"},
-                {data: "sub_status", title: "Sub-status"},
+                {data: "handler", title: "Handler", render: textRender},
+                {data: "branch", title: "Branch", render: textRender},
+                {data: "sub_status", title: "Sub-status", render: textRender},
                 {data: "sum_insured", title: "Sum Insured", render: (data) => formatNumberWithCommas(data)},
                 {data: "id", title: "claim_id", visible: false}
                 
@@ -618,15 +630,15 @@ const loadingDialog = document.getElementById('loading-dialog');
             },
         });
 
-        $('#pending-claims-search').on('keyup change', function(){
-            const inputElement = this;
+        $('#pending-claims-search').off('input.reportSearch').on('input.reportSearch', function(){
+            const value = this.value;
 
-            clearTimeout(searchTimeout);
+            clearTimeout(searchTimeouts.pending);
 
-            searchTimeout = setTimeout(() => {
-                table.search(inputElement.value).draw()}, 300);
-
-            });
+            searchTimeouts.pending = setTimeout(() => {
+                if (table.search() !== value) table.search(value).draw();
+            }, SEARCH_DEBOUNCE_MS);
+        });
         
         $('#pending-claims-sub-status-filter, #pending-claims-category-filter, #pending-claims-underwriter-filter, #pending-claims-handler-filter, #pending-claims-branch-filter').on(
             'change', function(){
@@ -647,52 +659,12 @@ const loadingDialog = document.getElementById('loading-dialog');
         const tableBody = captureTableBody();
 
         
-        tableBody.on('dblclick', 'tr', async function(){
-        const table = $('#pending-claims-table').DataTable();
-        const rowData = table.row(this).data();
-        if(!rowData){ return; }
-
-        const claim_id = rowData.id;
-        const claim_category = rowData.category;
-        
-        const url = `/Home/api/pending-claims-details-one/${decodeURIComponent(claim_id)}/${decodeURIComponent(claim_category)}/`
-        try{
-            loadingDialog.showModal(); //Show the spinner as we wait the backed fetch (in case of delayals)
-
-            const response = await fetch(url);
-             if(!response.ok){
-                throw new Error(`Failed to load data for claim ${claim_id}: ${response.status}`);
-             }
-
-             const data = await response.json();
-
-             loadingDialog.close(); //Remove the spinner after the data is fetched from the backend
-
-             if(claim_category == "Motor"){
-              populateMotorDetailsDialog(rowData, data);
-             }
-             else if(claim_category == "Non_Motor"){
-              populateNonMotorDetailsDialog(rowData, data);
-             }
-             else if (claim_category == "Credit_Life"){
-              populateCreditLifeDetailsDialog(rowData, data);
-             }
-             else {
-              alert("Invalid category!");
-              return;
-             }
-
-            //  alert(data);
-             console.table(data);
-
-
-        } catch(err){
-            alert(`Failed to load the details for claim number ${claim_id}`);
-            console.log(err)
-        }
-
-        // alert(`dblclick worked and the id is ${claim_id}, and category is ${claim_category}`);
-    });
+        tableBody.on('dblclick', 'tr', function(){
+            const table = $('#pending-claims-table').DataTable();
+            const rowData = table.row(this).data();
+            if(!rowData){ return; }
+            openClaimDetails('pending', rowData);
+        });
     }
 
     $(document).ready(function (){
@@ -782,8 +754,8 @@ const loadingDialog = document.getElementById('loading-dialog');
             
             },
             error: function(xhr){
-                console.error("Failed to fetch data for downloading:", xhr.responseText);
-                alert("Failed to fetch the data to download!");
+                console.error("Download failed (HTTP " + xhr.status + ").");
+                alert(readableXhrError(xhr, "Failed to fetch the data to download!"));
             }
         })
     }
@@ -820,7 +792,7 @@ const loadingDialog = document.getElementById('loading-dialog');
                 let filename = "Closed_claims_report.xlsx";
                 const disposition = xhr.getResponseHeader("Content-Disposition");
                 if(disposition){
-                    match = disposition.match(/filename="?([^";"']+)"?/i);
+                    const match = disposition.match(/filename="?([^";"']+)"?/i);
                     if(match){filename = match[1];}
                     
                 }
@@ -835,8 +807,8 @@ const loadingDialog = document.getElementById('loading-dialog');
                 window.URL.revokeObjectURL(url);
             },
             error: function(xhr){
-                alert("Failed to fetch the data to download!");
-                console.log("Failed to load the data for downloading: " + xhr.responseText)
+                console.error("Download failed (HTTP " + xhr.status + ").");
+                alert(readableXhrError(xhr, "Failed to fetch the data to download!"));
             },
             complete: function(){
                 loadingDialog.close();
@@ -879,7 +851,7 @@ const loadingDialog = document.getElementById('loading-dialog');
                 let filename = "Pending_claims_report.xlsx";
                 const disposition = xhr.getResponseHeader("Content-Disposition");
                 if(disposition){
-                    match = disposition.match(/filename="?([^";"']+)"?/i);
+                    const match = disposition.match(/filename="?([^";"']+)"?/i);
                     if(match){filename = match[1];}
                     
                 }
@@ -894,8 +866,8 @@ const loadingDialog = document.getElementById('loading-dialog');
                 window.URL.revokeObjectURL(url);
             },
             error: function(xhr){
-                alert("Failed to fetch the data to download!");
-                console.log("Failed to load the data for downloading: " + xhr.responseText)
+                console.error("Download failed (HTTP " + xhr.status + ").");
+                alert(readableXhrError(xhr, "Failed to fetch the data to download!"));
             },
             complete: function(){
                 loadingDialog.close();

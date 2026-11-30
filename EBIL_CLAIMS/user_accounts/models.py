@@ -1,8 +1,12 @@
 from datetime import timedelta
 
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import User
 from django.db import models
 from django.utils import timezone
+
+OTP_LIFETIME = timedelta(minutes=10)
+OTP_MAX_ATTEMPTS = 5
 
 
 class MoreUserDetails(models.Model):
@@ -12,22 +16,41 @@ class MoreUserDetails(models.Model):
     ]
     details = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True, related_name='more_user_details')
     role = models.CharField(max_length=10, null=False, blank=False, choices=ROLE_CHOICES)
-    pf = models.CharField(max_length=10, null=False, blank=False)
+    # Unique in the database (not just in the serializer) so concurrent requests can't create duplicates.
+    pf = models.CharField(max_length=10, null=False, blank=False, unique=True)
+    # True while the user holds an admin-issued or emailed temporary password.
+    must_change_password = models.BooleanField(default=False)
+    # When the temporary password stops working (None = no expiry).
+    temporary_password_expires_at = models.DateTimeField(null=True, blank=True)
 
+    def __str__(self):
+        return f"{self.details.username} ({self.role})"
 
 
 class Otp(models.Model):
     id = models.AutoField(primary_key=True)
     email = models.EmailField(null=False, blank=False, db_index=True)
-    otp = models.CharField(max_length=6, null=False, blank=False)
+    # Stored hashed (like a password), never in clear text.
+    otp = models.CharField(max_length=128, null=False, blank=False)
     creation_time = models.DateTimeField(auto_now_add=True, null=False, blank=False)
+    attempts = models.PositiveSmallIntegerField(default=0)
+
+    def set_code(self, raw_code):
+        self.otp = make_password(str(raw_code))
+
+    def check_code(self, raw_code):
+        return bool(self.otp) and check_password(str(raw_code), self.otp)
 
     def is_expired(self):
-        """Returns True if the OTP is older than 10 minutes, otherwise False."""
-        return (timezone.now() - self.creation_time) > timedelta(minutes=10)
+        """True if the OTP is older than 10 minutes."""
+        return (timezone.now() - self.creation_time) > OTP_LIFETIME
+
+    def is_locked(self):
+        return self.attempts >= OTP_MAX_ATTEMPTS
 
     def clear_if_expired(self):
-        """Clears the OTP in the database if it has expired."""
-        if self.is_expired() and self.otp:
-            self.otp = ""
-            self.save(update_fields=['otp'])
+        """Delete the OTP if it has expired. Returns True if it was removed."""
+        if self.is_expired():
+            self.delete()
+            return True
+        return False

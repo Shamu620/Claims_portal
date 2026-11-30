@@ -7,11 +7,11 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="author" content="Shalom Mumo">
-    <meta name="robots" content="index, follow" >
+    <meta name="robots" content="noindex, nofollow" >
     <meta name="description" content="This a website for tracking Claims, right from the day of intimation to the day of payments." >
     <meta name="keywords" content="Claims, Claim, Claim portal" >
     <title>Admin User Management</title>
-    <link rel="icon" type="image/png" href="/static/claim_handling/shield_icon.svg" >
+    <link rel="icon" type="image/svg+xml" href="{% static 'claim_handling/shield_icon.svg' %}">
     <script src="{% static 'claim_handling/jquery-3.7.1.min.js' %}"></script>
     <script src="{% static 'claim_handling/dataTables.min.js' %}"></script>
     <link rel="stylesheet" href="{% static 'claim_handling/dataTables.dataTables.min.css' %}">
@@ -23,7 +23,7 @@
         <script src="{% static 'user_accounts/user_management.js' %}" defer></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&family=Source+Sans+3:wght@400;600;700;800&display=swap"> -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:wght@700&family=Source+Sans+3:wght@400;600;700;800&display=swap">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   </head>
 
@@ -31,7 +31,7 @@
     <div class="page">
 
       <header class="topbar">
-        <div class="brand">EBIL Claims Portal</div>
+        <div class="brand">Novact Claims Portal</div>
         <nav class="nav" aria-label="Main">
           <div class="users-box">
             <svg
@@ -131,7 +131,7 @@
 
       </main>
 
-      <footer class="site-footer">© 2026 EBIL Claims Portal. All rights reserved.</footer>
+      <footer class="site-footer">© {% now "Y" %} Novact Claims Portal. All rights reserved.</footer>
     </div>
 
 
@@ -177,8 +177,8 @@
           <div class="field">
             <label for="anu-password">Temporary password</label>
             <div>
-               <input id="anu-password" type="password" data-correct-db-name="password" autocomplete="off" required>
-               <span id="anu-view-password">👁️</span>
+               <input id="anu-password" type="password" data-correct-db-name="password" autocomplete="new-password" required>
+               <button type="button" id="anu-view-password" class="view-password-btn" aria-label="Show temporary password" aria-controls="anu-password">👁️</button>
             </div>
            
           </div>

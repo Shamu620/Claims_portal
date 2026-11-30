@@ -23,7 +23,6 @@
   const addNewClaimDateDvIssued = document.getElementById('add-new-claim-date-dv-issued');
   const addNewClaimDateDvReturned = document.getElementById('add-new-claim-date-dv-returned');
   const addNewClaimAmountPaid = document.getElementById('add-new-claim-amount-paid');
-  let postPayload = null;
   const elementIds = [
     "claim-id",
     "number-plate",
@@ -82,10 +81,19 @@
     return cookieValue;
   }
 
+  // Parses "YYYY-MM-DD" as a LOCAL calendar date (new Date("YYYY-MM-DD") parses as UTC and can shift the day)
+  function parseLocalDate(dateString) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateString).trim());
+    if (match) {
+      return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    }
+    return new Date(dateString);
+  }
+
   function formatDate(dateString) {
     // to be used in displaying intimation_date, date_of_loss, date_fully_documented
     if (!dateString) return "";
-    const date = new Date(dateString);
+    const date = parseLocalDate(dateString);
     if (isNaN(date)) return "";
     return new Intl.DateTimeFormat("en-GB").format(date); // en-GB locale outputs DD/MM/YYYY
   }
@@ -144,6 +152,61 @@ function showSwal(...args) {
   });
 }
 
+// Escapes server text before it is written into the DOM as HTML (DataTables render functions)
+function escapeHtml(value) {
+  if (value === null || value === undefined) return "";
+  return String(value).replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[ch]);
+}
+
+// "registration_number" -> "Registration number"
+function humanizeFieldName(key) {
+  const text = String(key).replace(/_/g, " ").trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
+}
+
+// Flattens {"error": "..."}, DRF {"field": ["msg"], "motor_details": {...}, "non_field_errors": [...]}
+// (or plain strings/arrays) into a list of plain-text lines.
+function flattenErrors(data, label) {
+  if (data === null || data === undefined || data === "") return [];
+  if (Array.isArray(data)) {
+    return data.flatMap((item) => flattenErrors(item, label));
+  }
+  if (typeof data === "object") {
+    return Object.keys(data).flatMap((key) => {
+      const isGeneric = key === "error" || key === "detail" || key === "non_field_errors" || key === "success";
+      return flattenErrors(data[key], isGeneric ? label : humanizeFieldName(key));
+    });
+  }
+  const message = String(data);
+  return [label ? `${label}: ${message}` : message];
+}
+
+// Never assumes the body is JSON (proxies/500s can return HTML pages)
+async function readErrorLines(response, fallbackMessage) {
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (e) {
+    data = null;
+  }
+  const lines = flattenErrors(data);
+  return lines.length ? lines : [fallbackMessage];
+}
+
+// Shows a list of plain-text lines safely (textContent, never innerHTML)
+function showErrorLines(title, lines, icon = "error") {
+  const wrapper = document.createElement("div");
+  wrapper.style.whiteSpace = "pre-line";
+  wrapper.textContent = lines.join("\n");
+  return showSwal({ title, icon, html: wrapper });
+}
+
   function initTable() {
     if ($.fn.DataTable.isDataTable("#major-table")) {
       $("#major-table").DataTable().clear().destroy();
@@ -182,8 +245,7 @@ function showSwal(...args) {
           }
         },
 
-        error: function (xhr) {
-          console.error("Claim fetch failed:", xhr.responseText);
+        error: function () {
           showSwal({
             title: 'Oops...!',
             icon: 'error',
@@ -194,36 +256,36 @@ function showSwal(...args) {
       }, //end of ajax
 
       columns: [
-        { data: "id", title: "claim_id", visible: false },
-        { data: "name_of_insured", title: "Client" },
-        { data: "registration_number", title: "Reg.No" },
-        { data: "motor_class", title: "Class" },
-        { data: "circumstance", title: "Circumstance" },
+        { data: "id", title: "claim_id", visible: false, render: DataTable.render.text() },
+        { data: "name_of_insured", title: "Client", render: DataTable.render.text() },
+        { data: "registration_number", title: "Reg.No", render: DataTable.render.text() },
+        { data: "motor_class", title: "Class", render: DataTable.render.text() },
+        { data: "circumstance", title: "Circumstance", render: DataTable.render.text() },
         {
           data: "intimation_date",
           title: "Intimation Date",
-          render: (data) => formatDate(data),
+          render: (data) => escapeHtml(formatDate(data)),
         },
         {
           data: "date_of_loss",
           title: "Date of Loss",
-          render: (data) => formatDate(data),
+          render: (data) => escapeHtml(formatDate(data)),
         },
-        { data: "handler", title: "Handler" },
-        { data: "days_pending", title: "Days Pending" },
-        { data: "underwriter", title: "Underwriter" },
+        { data: "handler", title: "Handler", render: DataTable.render.text() },
+        { data: "days_pending", title: "Days Pending", render: DataTable.render.text() },
+        { data: "underwriter", title: "Underwriter", render: DataTable.render.text() },
         {
           data: "documented",
           title: "Documented?",
-          render: (data) => changeBooleanToYesOrNo(data),
+          render: (data) => escapeHtml(changeBooleanToYesOrNo(data)),
         },
         {
           data: "date_fully_documented",
           title: "Date Documented",
-          render: (data) => formatDate(data),
+          render: (data) => escapeHtml(formatDate(data)),
         },
-        { data: "sub_status", title: "Sub-status" },
-        { data: "branch", title: "Branch" },
+        { data: "sub_status", title: "Sub-status", render: DataTable.render.text() },
+        { data: "branch", title: "Branch", render: DataTable.render.text() },
       ],
       // Fixed percentage widths so header/body tables never drift apart on zoom.
       // Column indices map 1:1 to the `columns` array above (0 = Client ... 11 = Details).
@@ -276,12 +338,19 @@ function showSwal(...args) {
       },
     });
 
-    $("#searching").on("input keydown keyup change", function () {
-      table.search(this.value).draw();
+    // Debounced: one request after the user pauses typing, and none if the text didn't change
+    let searchTimer = null;
+    $("#searching").off("input.claimSearch").on("input.claimSearch", function () {
+      const value = this.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(function () {
+        if (value === table.search()) return;
+        table.search(value).draw();
+      }, 350);
     });
 
-    $("#handler-filter, #sub-status-filter, #branch-filter").on(
-      "change",
+    $("#handler-filter, #sub-status-filter, #branch-filter").off("change.claimFilter").on(
+      "change.claimFilter",
       function () {
         table.draw();
       },
@@ -300,16 +369,18 @@ function showSwal(...args) {
   function formatNumberWithCommas(value) {
     if (value === null || value === undefined || value === "") return "";
 
-    // Strip out any non-digit characters except decimals
-    const rawValue = value.toString().replace(/[^0-9.]/g, "");
-    if (!rawValue) return "";
+    // Keep a leading minus sign, then strip out any non-digit characters except decimals
+    const text = value.toString().trim();
+    const sign = text.startsWith("-") ? "-" : "";
+    const rawValue = text.replace(/[^0-9.]/g, "");
+    if (!rawValue) return sign;
 
     // Split integer and decimal parts
     const parts = rawValue.split(".");
     parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
     // Allow typing one decimal point
-    return parts.length > 1 ? `${parts[0]}.${parts[1].slice(0, 2)}` : parts[0];
+    return sign + (parts.length > 1 ? `${parts[0]}.${parts[1].slice(0, 2)}` : parts[0]);
   }
 
   //For formating numbers as the user types
@@ -337,13 +408,7 @@ function showSwal(...args) {
     return formattedValue.toString().replace(/,/g, "");
   }
 
-  // One handler for all category boxes that have data-url
-  $(".left [data-url]").on("click", function () {
-    if ($(this).hasClass("active-category")) {
-      return; // already here, do nothing
-    }
-    window.location.href = $(this).data("url");
-  });
+  // Category-card navigation (.left [data-url]) is bound once in master_template.js
 
   let resizeTimer;
   $(window).on("resize", function () {
@@ -352,19 +417,62 @@ function showSwal(...args) {
       if ($.fn.DataTable.isDataTable("#major-table")) {
         $("#major-table").DataTable().columns.adjust();
       }
-    }, 0); // debounce so it's not firing on every pixel of a drag-resize
+    }, 150); // debounce so it's not firing on every pixel of a drag-resize
   });
 
-  $("#major-table tbody").on("dblclick", "tr", async function () {
-    const table = $("#major-table").DataTable();
-    const rowData = table.row(this).data();
-    // Guard clause
-    if (!rowData) return;
+  // Fills the claim-details form. The details endpoint is the source of truth; the list row is only a fallback.
+  // Used when opening the dialog, after Cancel and after a 409 reload, so all three show identical values.
+  function populateClaimForm() {
+    const row = currentRowData || {};
+    const details = currentClaimDetails || {};
+    const pick = (key) => (details[key] !== undefined && details[key] !== null ? details[key] : row[key]);
+
+    // ----- Populate header -----
+    elements.claimId.textContent = `Claim ${claimIdInt}`;
+    elements.numberPlate.textContent = pick("registration_number") || "";
+    // ----- Populate form fields -----
+    elements.nameOfInsured.value = pick("name_of_insured") || "";
+    elements.registrationNumber.value = pick("registration_number") || "";
+    elements.daysPending.value = pick("days_pending") ?? "";
+    elements.category.value = "Motor";
+    elements.motorClass.value = pick("motor_class") || "";
+    elements.circumstance.value = pick("circumstance") || "";
+    elements.intimationDate.value = pick("intimation_date") || "";
+    elements.dateOfLoss.value = pick("date_of_loss") || "";
+    const documented = pick("documented");
+    const isDocumented = documented === true ||
+                     documented === "true" ||
+                     documented === 1 ||
+                     documented === "1";
+
+    elements.documented.value = isDocumented ? "true" : "false";
+    elements.dateFullyDocumented.value = pick("date_fully_documented") || "";
+    elements.underwriter.value = pick("underwriter") || "";
+    elements.branch.value = pick("branch") || "";
+    elements.handler.value = pick("handler") || "";
+    elements.status.value = details.status || "Pending";
+    // Rebuild the option list for the current status, then select the stored sub-status
+    syncElementsSubStatusOptions(pick("sub_status") || "");
+    elements.assessor.value = details.assessor || "";
+    elements.notes.value = details.notes || "";
+    elements.sumInsured.value =
+      formatNumberWithCommas(details.sum_insured) || "0.00";
+    elements.dvAmount.value =
+      formatNumberWithCommas(details.dv_amount) || "0.00";
+    elements.dateDvIssued.value = details.date_dv_issued || "";
+    elements.dateDvReturned.value = details.date_dv_returned || "";
+    elements.closureDate.value = details.closure_date || "";
+    elements.amountPaid.value = formatNumberWithCommas(details.amount_paid) || "0.00";
+    elements.lastUpdated.textContent = `🛈 Last updated at ${formatDateTime(details.last_updated_at)}`;
+  }
+
+  // Fetches the claim details, fills the form, snapshots the original values and opens the dialog (locked).
+  async function loadClaimDetails(rowData) {
     const claim_id = rowData.id;
 
     try {
       const response = await fetch(
-        `/Home/api/motor-claim-details-one/${encodeURIComponent(claim_id)}`,
+        `/Home/api/motor-claim-details-one/${encodeURIComponent(claim_id)}/`,
        { method: "GET",
         headers: {
           "X-CSRFToken": getCookie('csrftoken')
@@ -372,91 +480,48 @@ function showSwal(...args) {
       });
 
       if (!response.ok) {
-        throw new Error(
-          `Failed to fetch data for claim ${claim_id}: ${response.status}`,
+        const lines = await readErrorLines(
+          response,
+          `Failed to process claim details for claim ${claim_id}`,
         );
+        showErrorLines('Oops...!', lines);
+        return false;
       }
 
       const data = await response.json();
       currentRowData = rowData;
       currentClaimDetails = data;
+      claimIdInt = rowData.id; //I'm making it global, since we shall use this id a lot
 
-      // ----- Populate header -----
-      elements.claimId.textContent = `Claim ${currentRowData.id}`;
-      claimIdInt = currentRowData.id; //I'm making it global, since we shall use this id a lot
-      elements.numberPlate.textContent =
-        currentRowData.registration_number || "";
-      // ----- Populate form fields -----
-      elements.nameOfInsured.value = currentRowData.name_of_insured || "";
-      elements.registrationNumber.value =
-        currentRowData.registration_number || "";
-      elements.daysPending.value = currentRowData.days_pending ?? "";
-      elements.category.value = "Motor";
-      elements.motorClass.value = currentRowData.motor_class || "";
-      elements.circumstance.value = currentRowData.circumstance || "";
-      elements.intimationDate.value = currentRowData.intimation_date || "";
-      elements.dateOfLoss.value = currentRowData.date_of_loss || "";
-      const isDocumented = currentRowData.documented === true ||
-                     currentRowData.documented === "true" ||
-                     currentRowData.documented === 1 ||
-                     currentRowData.documented === "1";
-
-      elements.documented.value = isDocumented ? "true" : "false";
-      elements.dateFullyDocumented.value = currentRowData.date_fully_documented || "";
-      // Links (they are <a> tags)
-      // elements.docLink1.href = currentClaimDetails.supporting_documents || "#";
-      // elements.docLink1.textContent = currentClaimDetails.supporting_documents
-      //   ? "Click to view"
-      //   : "No document(s)";
-      // elements.docLink1.classList.toggle(
-      //   "is-disabled",
-      //   !currentClaimDetails.supporting_documents,
-      // );
-      // elements.docLink2.href = currentClaimDetails.supporting_images || "#";
-      // elements.docLink2.textContent = currentClaimDetails.supporting_images
-      //   ? "Click to view"
-      //   : "No image(s)";
-      // elements.docLink2.classList.toggle(
-      //   "is-disabled",
-      //   !currentClaimDetails.supporting_images,
-      // );
-      elements.underwriter.value = currentRowData.underwriter || "";
-      elements.branch.value = currentRowData.branch || "";
-      elements.handler.value = currentRowData.handler || "";
-      elements.status.value = "Pending";
-      elements.subStatus.value = currentRowData.sub_status || "";
-      elements.assessor.value = currentClaimDetails.assessor || "";
-      elements.notes.value = currentClaimDetails.notes || "";
-      elements.sumInsured.value =
-        formatNumberWithCommas(currentClaimDetails.sum_insured) || "0.00";
-      elements.dvAmount.value =
-        formatNumberWithCommas(currentClaimDetails.dv_amount) || "0.00";
-      elements.dateDvIssued.value = currentClaimDetails.date_dv_issued || "";
-      elements.dateDvReturned.value =
-        currentClaimDetails.date_dv_returned || "";
-      elements.closureDate.value = currentClaimDetails.closure_date || "";
-      elements.amountPaid.value = formatNumberWithCommas(currentClaimDetails.amount_paid) || "0.00";
-      elements.lastUpdated.textContent = `🛈 Last updated at ${formatDateTime(currentClaimDetails.last_updated_at)}`;
-
-      originalValuesSnapshot();
-
+      populateClaimForm();
       clearChangeIndicators();
 
-      dialog.showModal();
+      if (!dialog.open) {
+        dialog.showModal();
+      }
 
       originalValuesSnapshot();
       // Lock form again when opening
       inputs.forEach((input) => (input.disabled = true));
       saveBtn.disabled = true;
+      return true;
     } catch (error) {
-      console.log(error.message);
       showSwal({
             title: 'Oops...!',
             icon: 'error',
             text: `Failed to process claim details for claim ${claim_id}`
           });
       //alert(`Failed to process claim details for claim ${claim_id}`);
+      return false;
     }
+  }
+
+  $("#major-table tbody").on("dblclick", "tr", async function () {
+    const table = $("#major-table").DataTable();
+    const rowData = table.row(this).data();
+    // Guard clause
+    if (!rowData) return;
+    await loadClaimDetails(rowData);
   });
 
   // Helper: converts 'subStatus' -> 'sub_status', 'dateFullyDocumented' -> 'date_fully_documented'
@@ -495,35 +560,54 @@ function showSwal(...args) {
       }
       const parentKey = element.dataset ? element.dataset.parent : null;
 
+      let value = element.value;
+      if (element.type === "date") {
+        // A cleared date must be sent as null ("" is rejected by the server)
+        value = value.trim() ? value : null;
+      } else if (amounts.has(change.field)) {
+        const rawAmount = getRawNumericValue(value).trim();
+        value = rawAmount ? rawAmount : null;
+      }
+
       if (parentKey) {
         if (!payload[parentKey]) {
           payload[parentKey] = {};
         }
-        payload[parentKey][element.name] = element.value;
+        payload[parentKey][element.name] = value;
         
       } else {
         if (change.field === "documented") {
           payload[element.name] = changeStringBooleansToRealBooleans(
             element.value,
           );
-        } else if (amounts.has(change.field)) {
-          payload[element.name] = getRawNumericValue(element.value);
         } else {
-          payload[element.name] = element.value;
+          payload[element.name] = value;
         }
       }
     });
 
     payload["category"] = "Motor"; // Ensure category is always included in the payload
+    // Optimistic concurrency: the server answers 409 if someone else saved this claim since we loaded it
+    if (currentClaimDetails && currentClaimDetails.last_updated_at) {
+      payload["expected_updated_at"] = currentClaimDetails.last_updated_at;
+    }
 
     return payload;
   }
 
+  function reloadClaimsTable() {
+    if ($.fn.DataTable.isDataTable("#major-table")) {
+      $("#major-table").DataTable().ajax.reload(null, false);
+    }
+  }
+
   confirmChangesBtn.addEventListener("click", async () => {
+  if (confirmChangesBtn.disabled) return; // a request is already in flight
   const payload_final = createPatchPayload();
   const claimId = encodeURIComponent(claimIdInt);
   const url = `/Home/api/update-claim/${claimId}/`;
 
+  confirmChangesBtn.disabled = true;
   try {
     const response = await fetch(url, {
       method: "PATCH",
@@ -535,115 +619,58 @@ function showSwal(...args) {
     });
 
     if (response.ok) {
-      // 1. Parse JSON first
-      const data = await response.json();
-      
-      // 2. Close modals first so Swal targets the main <body> safely
+      // 1. Close modals first so Swal targets the main <body> safely
       confirmDialog.close();
       dialog.close();
 
-      // 3. Log data and reload table
-      console.log("Payload sent:", payload_final);
-      console.log("Claim updated successfully:", data);
+      // 2. Reload table
+      reloadClaimsTable();
 
-      if ($.fn.DataTable.isDataTable("#major-table")) {
-        $("#major-table").DataTable().ajax.reload(null, false);
-      }
-
-      // 4. Fire Swal (now safely targeting body since dialogs are closed)
+      // 3. Fire Swal (now safely targeting body since dialogs are closed)
       await showSwal({
         title: 'Success🎉',
         icon: 'success',
         text: 'Claim updated Successfully🎉'
       });
 
-      // 5. Reset form states after user dismisses Swal
+      // 4. Reset form states after user dismisses Swal
       clearChangeIndicators();
       form.reset();
+      syncElementsSubStatusOptions("");
       form.scrollTop = 0;
-      ancForm.reset();
-      ancForm.scrollTop = 0;
+      resetAncForm();
 
-    } else {
-      const data = await response.json();
-      const errors = [];
-      for (const key of Object.keys(data)) {
-        errors.push(`${key} : ${data[key]}`);
+    } else if (response.status === 409) {
+      // Someone else saved this claim after we loaded it: show the message and reload the latest details
+      const lines = await readErrorLines(
+        response,
+        "This claim was changed by another user. The latest details will be reloaded.",
+      );
+      confirmDialog.close();
+      await showErrorLines('Claim was changed', lines, 'warning');
+      reloadClaimsTable();
+      if (currentRowData) {
+        await loadClaimDetails(currentRowData);
       }
-      showSwal({
-        title: 'Oops...!',
-        icon: 'error',
-        text: `Failed to update ${claimIdInt}. ${errors}`
-      });
-      console.log(errors);
+    } else {
+      const lines = await readErrorLines(
+        response,
+        `Failed to update claim ${claimIdInt}. Please try again.`,
+      );
+      confirmDialog.close();
+      showErrorLines(`Failed to update claim ${claimIdInt}`, lines);
     }
   } catch (error) {
+    confirmDialog.close();
     showSwal({
       title: 'Oops...!',
       icon: 'error',
-      text: `Network or Server Error: ${error}`
+      text: 'Network or Server Error. Please check your connection and try again.'
     });
+  } finally {
+    confirmChangesBtn.disabled = false;
   }
 });
-  // confirmChangesBtn.addEventListener("click", async () => {
-  //   const payload_final = createPatchPayload();
-  //   const claimId = encodeURIComponent(claimIdInt);
-  //   const url = `/Home/api/update-claim/${claimId}/`;
-
-  //   try {
-  //     const response = await fetch(url, {
-  //       method: "PATCH",
-  //       headers: {
-  //         "Content-Type": "application/json",
-  //         "X-CSRFToken": getCookie("csrftoken"),
-  //       },
-  //       body: JSON.stringify(payload_final),
-  //     });
-
-  //     if (response.ok) {
-  //       showSwal({
-  //           title: 'Success🎉',
-  //           icon: 'success',
-  //           text: 'Claim updated Successfully🎉'
-  //         });
-  //       //alert("Claim updated Successfully🎉");
-  //       clearChangeIndicators();
-  //       form.reset();
-  //       form.scrollTop = 0;
-  //       ancForm.reset();
-  //       ancForm.scrollTop = 0;
-  //       if ($.fn.DataTable.isDataTable("#major-table")) {
-  //         $("#major-table").DataTable().ajax.reload(null, false);
-  //       }
-  //       confirmDialog.close();
-  //       dialog.close();
-  //       const data = await response.json();
-  //       console.log("Payload sent:", payload_final);
-  //       console.log("Claim updated successfully:", data);
-        
-  //     } else {
-  //       const data = await response.json();
-  //       const errors = [];
-  //       for(const key of Object.keys(data)){
-  //         errors.push(`${key} : ${data[key]}`);
-  //       }
-  //       showSwal({
-  //           title: 'Oops...!',
-  //           icon: 'error',
-  //           text: `Failed to udate ${claimIdInt}. ${errors}`
-  //         });
-  //       //alert(`Failed to update Claim ${claimIdInt}. ${errors}`);
-  //       console.log(errors);
-  //     }
-  //   } catch (error) {
-  //     showSwal({
-  //           title: 'Oops...!',
-  //           icon: 'error',
-  //           text: `Network or Server Error:" ${error}`
-  //         });
-  //     //alert(`Network or Server Error:" ${error}`);
-  //   }
-  // });
 
   cancelConfirmBtn.addEventListener("click", function () {
     confirmDialog.close();
@@ -729,14 +756,28 @@ function showSwal(...args) {
         }
 
         item.className = "item";
-        item.innerHTML = `
-            <div class='item-header'>${change.label}</div>
-            <div class='item-changes'>
-              <span class='value from'>${displayFrom || "Was Empty"}</span> 
-              <span class='arrow'>&rarr;</span>
-              <span class='value to'>${displayTo || "To Empty"}</span>   
-            </div>
-          `;
+        // Built with textContent: these values come from the server/user and must never be parsed as HTML
+        const header = document.createElement("div");
+        header.className = "item-header";
+        header.textContent = change.label;
+
+        const changesBox = document.createElement("div");
+        changesBox.className = "item-changes";
+
+        const fromSpan = document.createElement("span");
+        fromSpan.className = "value from";
+        fromSpan.textContent = displayFrom || "Was Empty";
+
+        const arrowSpan = document.createElement("span");
+        arrowSpan.className = "arrow";
+        arrowSpan.textContent = "→";
+
+        const toSpan = document.createElement("span");
+        toSpan.className = "value to";
+        toSpan.textContent = displayTo || "To Empty";
+
+        changesBox.append(fromSpan, " ", arrowSpan, " ", toSpan);
+        item.append(header, changesBox);
 
         container.appendChild(item);
       });
@@ -750,57 +791,8 @@ function showSwal(...args) {
     clearChangeIndicators();
     saveBtn.disabled = true;
 
-    elements.claimId.textContent = `Claim ${currentRowData.id}`;
-    elements.numberPlate.textContent = currentRowData.registration_number || "";
-    elements.nameOfInsured.value = currentRowData.name_of_insured || "";
-    elements.registrationNumber.value =
-      currentRowData.registration_number || "";
-    elements.daysPending.value = currentRowData.days_pending ?? "";
-    elements.category.value = "Motor";
-    elements.motorClass.value = currentRowData.motor_class || "";
-    elements.circumstance.value = currentRowData.circumstance || "";
-    elements.intimationDate.value = currentRowData.intimation_date || "";
-    elements.dateOfLoss.value = currentRowData.date_of_loss || "";
-    const isDocumented = currentRowData.documented === true ||
-                     currentRowData.documented === "true" ||
-                     currentRowData.documented === 1 ||
-                     currentRowData.documented === "1";
-
-    elements.documented.value = isDocumented ? "true" : "false";
-    elements.dateFullyDocumented.value = currentRowData.date_fully_documented || "";
-
-    // elements.docLink1.href = currentClaimDetails.supporting_documents || "#";
-    // elements.docLink1.textContent = currentClaimDetails.supporting_documents
-    //   ? "Click to view"
-    //   : "No document(s)";
-    // elements.docLink1.classList.toggle(
-    //   "is-disabled",
-    //   !currentClaimDetails.supporting_documents,
-    // );
-    // elements.docLink2.href = currentClaimDetails.supporting_images || "#";
-    // elements.docLink2.textContent = currentClaimDetails.supporting_images
-    //   ? "Click to view"
-    //   : "No image(s)";
-    // elements.docLink2.classList.toggle(
-    //   "is-disabled",
-    //   !currentClaimDetails.supporting_images,
-    // );
-
-    elements.underwriter.value = currentRowData.underwriter || "";
-    elements.branch.value = currentRowData.branch || "";
-    elements.handler.value = currentRowData.handler || "";
-    elements.status.value = "Pending"; // or whatever your status field is
-    elements.subStatus.value = currentRowData.sub_status || "";
-    elements.assessor.value = currentClaimDetails.assessor || "";
-    elements.notes.value = currentClaimDetails.notes || "";
-    elements.sumInsured.value =
-      formatNumberWithCommas(currentClaimDetails.sum_insured) || "0.00";
-    elements.dvAmount.value =
-      formatNumberWithCommas(currentClaimDetails.dv_amount) || "0.00";
-    elements.dateDvIssued.value = currentClaimDetails.date_dv_issued || "";
-    elements.dateDvReturned.value = currentClaimDetails.date_dv_returned || "";
-    elements.amountPaid.value = formatNumberWithCommas(currentClaimDetails.amount_paid) || "0.00";
-    elements.lastUpdated.textContent = `🛈 Last updated at ${formatDateTime(currentClaimDetails.last_updated_at)}`;
+    // Restore every field (including Closure Date and the sub-status option list) from the loaded details
+    populateClaimForm();
     
     clearChangeIndicators();
   });
@@ -917,7 +909,7 @@ function showSwal(...args) {
     if (!key || !originalValues) return;
 
     let current = el.value;
-    if (key === "sumInsured" || key === "dvAmount") {
+    if (key === "sumInsured" || key === "dvAmount" || key === "amountPaid") {
       current = getRawNumericValue(current);
     }
     current = (current ?? "").toString().trim();
@@ -1052,6 +1044,7 @@ function showSwal(...args) {
     clearChangeIndicators();
     originalValues = {};
     form.reset();
+    syncElementsSubStatusOptions(""); // keep the sub-status list in step with the reset status
     form.scrollTop = 0;
     dialog.close();
     
@@ -1223,10 +1216,11 @@ const ancNames =['name_of_insured','category','circumstance','registration_numbe
 
 function createPostPayload(){
 
-  postPayload = {};
+  const postPayload = {};
 
   ancNames.forEach(name =>{
     const element = ancForm.querySelector(`[name=${name}]`);
+    if(!element) return;
     if(!element.value || element.value === '' ){return;}
     if(!name || name === ''){return;}
      const parentKey = element.dataset ? element.dataset.parent : null;
@@ -1251,6 +1245,20 @@ function createPostPayload(){
   return postPayload;
 }
 
+// Puts the add-new-claim form back to its initial state (values, disabled fields and sub-status options)
+function resetAncForm() {
+  ancForm.reset();
+  ancForm.scrollTop = 0;
+  resetAncDisabledFields();
+  addNewClaimClosureDate.disabled = true;
+  addNewClaimClosureDate.classList.add('add-new-claim-closure-date-disabled');
+  [addNewClaimDateDvIssued, addNewClaimDateDvReturned, addNewClaimAmountPaid].forEach((field) => {
+    field.disabled = true;
+    field.classList.add('disabled-field');
+  });
+  syncAncSubStatusOptions();
+}
+
 
 ancForm.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1259,14 +1267,14 @@ ancForm.addEventListener('submit', (e) => {
 
 
 submitNewClaimBtn.addEventListener('click', async() => {
+  if(submitNewClaimBtn.disabled) return; // a request is already in flight
   if(!ancForm.checkValidity()){
     ancForm.reportValidity();
     return;
   }
-const finalPostPayload = await createPostPayload();
-console.log (finalPostPayload);
-console.table (finalPostPayload);
+const finalPostPayload = createPostPayload();
 
+submitNewClaimBtn.disabled = true;
 try{
 const response = await fetch('/Home/api/add-new-claim/', {
   method: 'POST',
@@ -1279,18 +1287,15 @@ const response = await fetch('/Home/api/add-new-claim/', {
 );
 
 if(response.ok){
-  const data = await response.json();
-  console.log(`Claim Added Successfully: ` + data);
-  showSwal({
-            title: 'Success🎉',
-            icon: 'success',
-            text: `Claim Added Successfully🎉 and asigned number "${data.id}"`
-          });
-  //alert(`Claim Added Successfully🎉 and asigned number "${data.id}"`);
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (e) {
+    data = null;
+  }
 
-  postPayload = null;
-  ancForm.reset();
-  ancForm.scrollTop = 0;
+  // Reset, reload and close BEFORE showing the popup, so nothing can stop them from running
+  resetAncForm();
 
   // addNewClaimSubStatus.disabled = true;
   // addNewClaimSubStatus.classList.add('add-new-claim-sub-status-disabled');
@@ -1300,16 +1305,19 @@ if(response.ok){
     $('#major-table').DataTable().ajax.reload(null, false);
   }
   ancDialog.close();
+
+  showSwal({
+            title: 'Success🎉',
+            icon: 'success',
+            text: data && data.id !== undefined
+              ? `Claim Added Successfully🎉 and asigned number "${data.id}"`
+              : 'Claim Added Successfully🎉'
+          });
+  //alert(`Claim Added Successfully🎉 and asigned number "${data.id}"`);
   
 } else{
-  const data = await response.json();
-  console.log (response.status);
-  console.log (data);
-  const errors = [];
-  for(const key of Object.keys(data)){
-    errors.push(`[${key}] : [${data[key]}]`);
-  }
-  alert(errors);
+  const lines = await readErrorLines(response, "Failed to create the Claim. Kindly retry again");
+  showErrorLines('Oops...!', lines);
 }
 
 } catch(err){
@@ -1319,16 +1327,15 @@ if(response.ok){
             text: "Failed to create the Claim. Kindly retry again"
           });
   //alert("Failed to create the Claim. Kindly retry again");
-  console.log(err)
+} finally {
+  submitNewClaimBtn.disabled = false;
 }
 
 });
 
 ancCancelDialogBtn.addEventListener('click', function(){
   ancDialog.close();
-  postPayload = null;
-  ancForm.reset();
-  ancForm.scrollTop = 0;
+  resetAncForm();
   addNewClaimSubStatus.value = "";
 });
 
@@ -1358,6 +1365,18 @@ function populateAddNewClaimSubStatus(options) {
   });
 }
 
+// Rebuilds the add-new-claim sub-status list for the current status (used after programmatic resets too)
+function syncAncSubStatusOptions() {
+  if (addNewClaimStatus.value === 'Closed') {
+    populateAddNewClaimSubStatus(subStatusOptions.Closed);
+  } else if (addNewClaimStatus.value === 'Pending') {
+    populateAddNewClaimSubStatus(subStatusOptions.default);
+  } else {
+    // No status chosen yet: only the placeholder
+    populateAddNewClaimSubStatus([subStatusOptions.default[0]]);
+  }
+}
+
 addNewClaimStatus.addEventListener('change', function(){
   const options = addNewClaimStatus.value === 'Closed'
     ? subStatusOptions.Closed
@@ -1377,15 +1396,27 @@ function populateElementsSubStatus(options) {
   });
 }
 
-if(elements.status.value === 'Closed'){
-  populateElementsSubStatus(subStatusOptions.Closed);
-} else{
-  populateElementsSubStatus(subStatusOptions.default);
+// Rebuilds the details-dialog sub-status list for the current status, then selects `selectedValue`.
+// Called after programmatic changes (populate, Cancel, form.reset) as well as on user `change` events.
+function syncElementsSubStatusOptions(selectedValue) {
+  populateElementsSubStatus(
+    elements.status.value === 'Closed' ? subStatusOptions.Closed : subStatusOptions.default,
+  );
+  if (selectedValue) {
+    const exists = Array.from(elements.subStatus.options).some((opt) => opt.value === selectedValue);
+    if (!exists) {
+      // Keep an unexpected stored value visible instead of showing a blank select
+      const extra = document.createElement('option');
+      extra.value = selectedValue;
+      extra.textContent = selectedValue;
+      elements.subStatus.appendChild(extra);
+    }
+    elements.subStatus.value = selectedValue;
+  }
 }
 
+syncElementsSubStatusOptions("");
+
 elements.status.addEventListener('change', function(){
-  const options = elements.status.value === 'Closed'
-    ? subStatusOptions.Closed
-    : subStatusOptions.default;
-  populateElementsSubStatus(options);
+  syncElementsSubStatusOptions("");
 })

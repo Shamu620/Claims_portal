@@ -1,19 +1,8 @@
 from django.db import migrations
-from django.db.models import F
-from django.db.models.functions import ExtractDay
-from django.utils import timezone
 
-
-def populate_days_pending(apps, schema_editor):
-    Claim = apps.get_model('claim_handling', 'Claim')
-    Claim.objects.filter(status='Pending', days_pending__isnull=True).update(
-        days_pending=ExtractDay(timezone.now().date() - F('intimation_date'))
-    )
-
-
-def reverse_populate_days_pending(apps, schema_editor):
-    Claim = apps.get_model('claim_handling', 'Claim')
-    Claim.objects.all().update(days_pending=None)
+# This migration used to backfill the `days_pending` column, which migration 0013
+# removes again (days pending is now computed in queries). It is kept as a no-op
+# so the migration history stays intact on existing databases.
 
 
 class Migration(migrations.Migration):
@@ -23,5 +12,5 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(populate_days_pending, reverse_populate_days_pending),
+        migrations.RunPython(migrations.RunPython.noop, migrations.RunPython.noop, elidable=True),
     ]

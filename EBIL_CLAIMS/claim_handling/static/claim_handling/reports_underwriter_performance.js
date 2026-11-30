@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const FAIR = '#d977065d';
     const POOR = '#d92c205a';
     const BAR_BORDER = '#f5f2f2';
+    const NO_DATA = '#d0d5dd80'; // neutral grey for missing values
 
     // ---------- Helpers ----------
     // Read JSON written by Django's json_script; fall back to [] if missing/invalid
@@ -27,7 +28,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Pick a colour from two thresholds. lowIsGood = true means smaller values are better.
+    // Bands are half-open so every value falls into exactly one band:
+    //   value < fairLimit | fairLimit <= value < poorLimit | value >= poorLimit
     function colorByThreshold(value, fairLimit, poorLimit, lowIsGood) {
+        if (value === null || value === undefined || Number.isNaN(value)) return NO_DATA;
         if (lowIsGood) {
             if (value < fairLimit) return GOOD;
             if (value < poorLimit) return FAIR;
@@ -109,11 +113,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const pendingClaims = underwriters.map(u => toNum(u.pending_claims));
     const rejectionRates = underwriters.map(u => toNum(u.rejection_rate));
 
-    // Higher settlement ratio is better: <40 poor, 40-59 fair, >=60 good
+    // Higher settlement ratio is better: <40 poor, 40 to <60 fair, >=60 good
     const settlementColors = settlementRatios.map(v => colorByThreshold(v, 40, 60, false));
-    // Lower rejection rate is better: <40 good, 40-59 fair, >=60 poor
+    // Lower rejection rate is better: <40 good, 40 to <60 fair, >=60 poor
     const rejectionColors = rejectionRates.map(v => colorByThreshold(v, 40, 60, true));
-    // Lower turnaround is better: <5 good, 5-10 fair, >=11 poor
+    // Lower turnaround is better: <5 good, 5 to <11 fair, >=11 poor
+    // (same bands as the table cells in reports_underwriter_performance.html)
     const tatColors = averageTats.map(v => colorByThreshold(v, 5, 11, true));
 
     // ---------- Chart 1: Settlement ratio ----------
@@ -128,7 +133,7 @@ document.addEventListener('DOMContentLoaded', function () {
             })]
         },
         options: baseOptions({
-            title: 'Settlement Ratio by Underwriter - 2026',
+            title: 'Settlement Ratio by Underwriter - All time',
             xTitle: 'Underwriter',
             yTitle: 'Settlement Ratio (%)',
             tooltipSuffix: '%',
@@ -136,7 +141,7 @@ document.addEventListener('DOMContentLoaded', function () {
             yMax: 100,
             legend: legendLabels([
                 { text: 'Excellent (≥ 60%)', color: GOOD },
-                { text: 'Fairly Good (40% - 59%)', color: FAIR },
+                { text: 'Fairly Good (40% to < 60%)', color: FAIR },
                 { text: 'Below Threshold (< 40%)', color: POOR }
             ])
         })
@@ -153,7 +158,7 @@ document.addEventListener('DOMContentLoaded', function () {
             ]
         },
         options: baseOptions({
-            title: 'Pending and Closed Claims for Each Underwriter - 2026',
+            title: 'Pending and Closed Claims for Each Underwriter - All time',
             xTitle: 'Underwriters',
             yTitle: 'Number of Claims'
         })
@@ -171,13 +176,13 @@ document.addEventListener('DOMContentLoaded', function () {
             })]
         },
         options: baseOptions({
-            title: 'Average Turnaround Time for Each Underwriter - 2026',
+            title: 'Average Turnaround Time for Each Underwriter - All time',
             xTitle: 'Underwriters',
             yTitle: 'Average Turnaround Time (days)',
             tooltipSuffix: ' days',
             legend: legendLabels([
                 { text: 'Excellent (< 5 days)', color: GOOD },
-                { text: 'Fairly Good (5 - 10 days)', color: FAIR },
+                { text: 'Fairly Good (5 to < 11 days)', color: FAIR },
                 { text: 'Below Threshold (≥ 11 days)', color: POOR }
             ])
         })
@@ -195,7 +200,7 @@ document.addEventListener('DOMContentLoaded', function () {
             })]
         },
         options: baseOptions({
-            title: 'Rejection Rates by Underwriters - 2026',
+            title: 'Rejection Rates by Underwriters - All time',
             xTitle: 'Underwriter',
             yTitle: 'Rejection Rate (%)',
             tooltipSuffix: '%',
@@ -203,7 +208,7 @@ document.addEventListener('DOMContentLoaded', function () {
             yMax: 100,
             legend: legendLabels([
                 { text: 'Low (< 40%)', color: GOOD },
-                { text: 'Average (40% - 59%)', color: FAIR },
+                { text: 'Average (40% to < 60%)', color: FAIR },
                 { text: 'High (≥ 60%)', color: POOR }
             ])
         })

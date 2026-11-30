@@ -56,6 +56,7 @@
 {{ settlement_ratio_per_underwriter_per_month|json_script:"settlement-data" }}
 {{ avg_tat_data_per_month|json_script:"avg-tat-data" }}
 {{ avg_settlement_ratio_per_month|json_script:"avg-settlement-data" }}
+{{ report_year|json_script:"report-year" }}
 
 <script src="{% static 'claim_handling/reports_trends_page.js' %}"></script>
 {% endblock content %}

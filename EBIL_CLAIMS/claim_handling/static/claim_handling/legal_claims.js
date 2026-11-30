@@ -1,9 +1,2 @@
-  // Category navigation (left panel)
-  document.querySelectorAll(".left [data-url]").forEach(function (card) {
-    card.addEventListener("click", function () {
-      if (card.classList.contains("active-category")) {
-        return; // already on this page
-      }
-      window.location.href = card.dataset.url;
-    });
-  });
+// Legal claims page: module is "Coming Soon".
+// Category-card navigation is handled once in master_template.js.

@@ -65,17 +65,61 @@ document.addEventListener('DOMContentLoaded', function () {
         return options;
     }
 
+    // Normalise a month value ("Jan", "January", "jan", 1..12) to the "Jan".."Dec" key.
+    function monthKey(value) {
+        if (value === null || value === undefined) return null;
+        if (typeof value === 'number' && value >= 1 && value <= 12) return MONTHS[value - 1];
+        const text = String(value).trim().slice(0, 3).toLowerCase();
+        const index = MONTHS.findIndex(m => m.toLowerCase() === text);
+        return index === -1 ? null : MONTHS[index];
+    }
+
+    // Place each item under its own month BY NAME (never by array position).
+    // Months with no data stay null so Chart.js draws a gap instead of a wrong value.
+    function byMonth(items, field) {
+        const values = {};
+        (Array.isArray(items) ? items : []).forEach(item => {
+            if (!item) return;
+            const key = monthKey(item.month);
+            if (key) values[key] = toNum(item[field]);
+        });
+        return MONTHS.map(m => (m in values ? values[m] : null));
+    }
+
+    // Year shown in the chart titles comes from the server (json_script "report-year").
+    function readYear() {
+        const el = document.getElementById('report-year');
+        if (el) {
+            try {
+                const year = JSON.parse(el.textContent);
+                if (year !== null && year !== '') return String(year);
+            } catch (e) {
+                console.error('Could not parse JSON for #report-year', e);
+            }
+        }
+        return String(new Date().getFullYear());
+    }
+    const reportYear = readYear();
+
     // ---------- Data ----------
     const lodgedClosed = readJson('lodged-closed-data');
-    const lodgedTrends = lodgedClosed.map(i => toNum(i.lodged));
-    const closedTrends = lodgedClosed.map(i => toNum(i.closed));
+    const lodgedTrends = byMonth(lodgedClosed, 'lodged');
+    const closedTrends = byMonth(lodgedClosed, 'closed');
 
-    const avgTatValues = readJson('avg-tat-data').map(i => toNum(i.avg_tat));
-    const avgSettlementRatioValues = readJson('avg-settlement-data').map(i => toNum(i.settlement_ratio));
+    const avgTatValues = byMonth(readJson('avg-tat-data'), 'avg_tat');
+    const avgSettlementRatioValues = byMonth(readJson('avg-settlement-data'), 'settlement_ratio');
 
     const settlementData = {};
-    readJson('settlement-data').forEach(item => {
-        const data = item.data || {};
+    const settlementItems = readJson('settlement-data');
+    (Array.isArray(settlementItems) ? settlementItems : []).forEach(item => {
+        if (!item || item.underwriter === undefined || item.underwriter === null) return;
+        // `data` is keyed by month name; normalise keys so "January"/"jan" also work.
+        const raw = item.data || {};
+        const data = {};
+        Object.keys(raw).forEach(k => {
+            const key = monthKey(k);
+            if (key) data[key] = raw[k];
+        });
         settlementData[item.underwriter] = MONTHS.map(m => toNum(data[m]));
     });
     const underwritersList = Object.keys(settlementData);
@@ -107,7 +151,7 @@ document.addEventListener('DOMContentLoaded', function () {
             ]
         },
         options: baseOptions({
-            title: 'Lodged vs Closed Claims Trend - 2026',
+            title: `Lodged vs Closed Claims Trend - ${reportYear}`,
             yTitle: "Claims' Number"
         })
     });
@@ -129,7 +173,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }]
         },
         options: baseOptions({
-            title: 'Average Turnaround Time Trend - 2026',
+            title: `Average Turnaround Time Trend - ${reportYear}`,
             yTitle: 'Average Turnaround Time (days)',
             tooltipSuffix: ' days'
         })
@@ -152,7 +196,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }]
         },
         options: baseOptions({
-            title: 'Average Settlement Ratio Trend - 2026',
+            title: `Average Settlement Ratio Trend - ${reportYear}`,
             yTitle: 'Average Settlement Ratio (%)',
             tooltipSuffix: ' %',
             yTickSuffix: '%',
@@ -167,7 +211,7 @@ document.addEventListener('DOMContentLoaded', function () {
             type: 'line',
             data: { labels: MONTHS, datasets: [] },
             options: baseOptions({
-                title: 'Settlement Ratio Trend by Underwriter - 2026',
+                title: `Settlement Ratio Trend by Underwriter - ${reportYear}`,
                 yTitle: 'Settlement Ratio (%)',
                 tooltipSuffix: '%',
                 yTickSuffix: '%'
