@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Profile &amp; preferences{% endblock %}
+{% block head %}{% endblock %}
+{% block page_header %}
+<div class="page-header">
+  <div class="titles">
+    <ol class="breadcrumbs"><li>Settings</li><li aria-current="page">Profile</li></ol>
+    <h1>Profile &amp; preferences</h1>
+    <p class="subtitle">Your account details and how the portal looks and behaves for you.</p>
+  </div>
+  <div class="actions"><a class="btn btn-secondary" href="{% url 'change_password' %}" hx-boost="false">{% icon "key" "icon-sm" %} Change password</a></div>
+</div>
+{% endblock %}
+{% block content %}
+<div class="profile-grid">
+  <section class="card" aria-labelledby="acct-h">
+    <div class="card-header"><h2 id="acct-h">Account</h2></div>
+    <div class="card-body">
+      <dl class="kv">
+        <dt>Name</dt><dd>{{ user_display_name }}</dd>
+        <dt>Username</dt><dd class="mono">{{ request.user.username }}</dd>
+        <dt>Email</dt><dd>{{ request.user.email|default:"–" }}</dd>
+        <dt>Role</dt><dd><span class="badge badge-gold badge-plain">{{ portal_role }}</span></dd>
+        <dt>PF number</dt><dd>{{ details.pf|default:"–" }}</dd>
+        <dt>Default branch</dt><dd>{{ details.branch.name|default:"Not set (ask an administrator)" }}</dd>
+        <dt>Handler profile</dt><dd>{% if handler %}{{ handler.name }} <span class="xs muted">· enables “My claims”</span>{% else %}<span class="muted">Not linked</span>{% endif %}</dd>
+        <dt>Last sign-in</dt><dd>{% if request.user.last_login %}<time datetime="{{ request.user.last_login|isodate }}" data-relative>{{ request.user.last_login|date:"d M Y H:i" }}</time>{% else %}–{% endif %}</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="sec-h">
+    <div class="card-header"><h2 id="sec-h">Security</h2></div>
+    <div class="card-body stack">
+      {# Two-factor login is switched off for now (REQUIRE_ADMIN_2FA); shown only when enabled. #}
+      {% if requires_2fa %}
+      <div class="row">
+        {% icon "shield-check" %}
+        <div><strong>Two-factor login</strong><br>
+          <span class="small muted">{% if two_factor_enabled %}On. You confirm a code from your authenticator app at each sign-in.{% elif requires_2fa %}Required for administrators. You'll be asked to set it up.{% else %}Only required for administrator accounts.{% endif %}</span></div>
+        <span class="ml-auto badge {% if two_factor_enabled %}badge-success{% else %}badge-neutral{% endif %}">{% if two_factor_enabled %}On{% else %}Off{% endif %}</span>
+      </div>
+      {% if requires_2fa and not two_factor_enabled %}<a class="btn btn-primary" href="{% url 'two_factor_setup' %}" hx-boost="false">Set up two-factor login</a>{% endif %}
+      {% endif %}
+      <div class="row">{% icon "clock" %}<div><strong>Automatic sign-out</strong><br><span class="small muted">After {% widthratio idle_timeout_seconds 60 1 %} minutes without activity (you get a one-minute warning).</span></div></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="pref-h">
+    <div class="card-header"><h2 id="pref-h">Preferences</h2></div>
+    <form class="card-body stack" method="post" action="{% url 'preferences' %}" hx-boost="false">
+      {% csrf_token %}
+      <fieldset class="field">
+        <legend class="label">Theme</legend>
+        <div class="choice-row">
+          <label class="check"><input type="radio" name="theme" value="light" {% if pref.theme != 'dark' and pref.theme != 'system' %}checked{% endif %}> Light</label>
+          <label class="check"><input type="radio" name="theme" value="dark" {% if pref.theme == 'dark' %}checked{% endif %}> Dark</label>
+          <label class="check"><input type="radio" name="theme" value="system" {% if pref.theme == 'system' %}checked{% endif %}> Match my device</label>
+        </div>
+      </fieldset>
+      <fieldset class="field">
+        <legend class="label">Table density</legend>
+        <div class="choice-row">
+          <label class="check"><input type="radio" name="density" value="comfortable" {% if pref.density != 'compact' %}checked{% endif %}> Comfortable</label>
+          <label class="check"><input type="radio" name="density" value="compact" {% if pref.density == 'compact' %}checked{% endif %}> Compact</label>
+        </div>
+      </fieldset>
+      <div class="field">
+        <label for="page_size">Rows per page</label>
+        <select class="select" id="page_size" name="page_size">
+          {% for size in page_sizes %}<option value="{{ size }}" {% if pref.page_size == size or not pref.page_size and size == 50 %}selected{% endif %}>{{ size }}</option>{% endfor %}
+        </select>
+      </div>
+      <input type="hidden" name="digest" value="false">
+      <label class="check"><input type="checkbox" name="digest" value="true" {% if pref.digest %}checked{% endif %}> Email me a daily digest of overdue and newly assigned claims</label>
+      <div><button type="submit" class="btn btn-primary">Save preferences</button></div>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="views-h">
+    <div class="card-header"><h2 id="views-h">Saved views</h2></div>
+    <div class="card-body">
+      {% if saved_views_list %}
+        <ul class="saved-list">
+          {% for v in saved_views_list %}
+            <li>{% icon "bookmark" "icon-sm" %} <a href="{{ v.url }}">{{ v.name }}</a>
+              <form method="post" action="{% url 'saved_view_delete' v.pk %}" hx-boost="false">{% csrf_token %}
+                <button type="submit" class="icon-btn icon-btn-sm" aria-label="Delete saved view {{ v.name }}">{% icon "trash" "icon-sm" %}</button></form></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="small muted">No saved views yet. On any claims list, set your filters, open <strong>View</strong> and choose “Save this view”.</p>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}

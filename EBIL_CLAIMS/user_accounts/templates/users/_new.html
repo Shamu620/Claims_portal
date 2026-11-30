@@ -1,0 +1,27 @@
+{% load portal %}
+<div id="drawer-content" class="drawer-inner" data-mode="new-user">
+  <header class="drawer-header"><div class="top">
+    <div><p class="xs muted">Administration</p><h2 id="drawer-title">New user</h2></div>
+    <div class="tools"><button type="button" class="icon-btn" data-close-drawer aria-label="Close (Esc)">{% icon "x" %}</button></div>
+  </div></header>
+  <form id="user-form" class="drawer-body" method="post" action="{% url 'user_new' %}" novalidate
+        hx-post="{% url 'user_new' %}" hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML"
+        hx-disabled-elt="#user-save" data-dirty-guard>
+    {% csrf_token %}
+    {% include "users/_fields.html" %}
+    <section class="form-section">
+      <h3>{% icon "key" "icon-sm" %} First sign-in</h3>
+      <label class="check"><input type="checkbox" name="generate" id="u-generate" {% if not values.password %}checked{% endif %} data-toggle-hidden="u-password-wrap"> Generate a temporary password and email it</label>
+      <div class="field mt-4{% if errors.password %} has-error{% endif %}" id="u-password-wrap" {% if not values.password and not errors.password %}hidden{% endif %}>
+        <label for="u-password">Temporary password</label>
+        <input class="input" type="password" id="u-password" name="password" autocomplete="new-password" value="{{ values.password }}">
+        {% if errors.password %}<span class="error" role="alert">{{ errors.password }}</span>{% else %}<span class="hint">Share it securely. The user must change it at first sign-in.</span>{% endif %}
+      </div>
+      <noscript><p class="hint">Leave the password empty to generate and email one.</p></noscript>
+    </section>
+  </form>
+  <footer class="drawer-footer"><span class="grow"></span>
+    <button type="button" class="btn btn-secondary" data-close-drawer>Cancel</button>
+    <button type="submit" form="user-form" class="btn btn-primary" id="user-save" data-requires-online>{% icon "user-plus" "icon-sm" %} Create user</button>
+  </footer>
+</div>

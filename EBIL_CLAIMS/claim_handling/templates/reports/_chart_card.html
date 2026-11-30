@@ -1,0 +1,14 @@
+{% load portal %}<section class="card chart-card" aria-labelledby="{{ id }}-title">
+  <div class="card-header">
+    <h2 id="{{ id }}-title">{{ title }}</h2>
+    <div class="actions">
+      <button type="button" class="btn btn-sm btn-ghost" data-chart-png="{{ id }}" aria-label="Download {{ title }} as PNG">{% icon "image" "icon-sm" %} PNG</button>
+      {% if can_export %}<a class="btn btn-sm btn-ghost" href="{% url 'reports_data' data_key %}?{{ request.GET.urlencode }}" hx-boost="false" aria-label="Download {{ title }} data as XLSX">{% icon "spreadsheet" "icon-sm" %} Data</a>{% endif %}
+    </div>
+  </div>
+  <div class="card-body">
+    <div class="chart-box"><canvas id="{{ id }}" role="img" aria-label="{{ title }} chart. A text summary follows."></canvas></div>
+    <p class="sr-only">{{ summary }}</p>
+    <noscript><p class="small muted">{{ summary }}</p></noscript>
+  </div>
+</section>

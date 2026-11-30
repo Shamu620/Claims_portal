@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Excel import{% endblock %}
+{% block head %}{% endblock %}
+{% block page_header %}
+<div class="page-header"><div class="titles">
+  <ol class="breadcrumbs"><li>Administration</li><li aria-current="page">Excel import</li></ol>
+  <h1>Import claims from Excel</h1>
+  <p class="subtitle">Upload, check every row in a preview, then confirm. Nothing is saved until you confirm, and either every row is saved or none.</p>
+</div>
+<div class="actions"><a class="btn btn-secondary" href="{% url 'import_template' %}" hx-boost="false">{% icon "spreadsheet" %} Download template</a></div>
+</div>
+{% endblock %}
+{% block content %}
+<ol class="steps" aria-label="Import steps"><li aria-current="step"><span class="n">1</span> Upload</li><li><span class="n">2</span> Check</li><li><span class="n">3</span> Confirm</li></ol>
+<div class="card"><div class="card-body">
+  {% if error %}<div class="alert alert-danger form-errors" role="alert">{% icon "x-circle" %}<div class="alert-body">{{ error }}</div></div>{% endif %}
+  <form method="post" enctype="multipart/form-data" action="{% url 'claims_import' %}" hx-boost="false" data-once>
+    {% csrf_token %}
+    <div class="upload-box">
+      {% icon "upload" "icon-lg" %}
+      <label for="import-file"><strong>Choose an .xlsx file</strong> (up to {{ max_rows|num }} claims, 5 MB)</label>
+      <input type="file" id="import-file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+      <span class="xs muted" id="import-file-name">Use the template so the column headings match.</span>
+      <button type="submit" class="btn btn-primary" data-requires-online>{% icon "arrow-right" "icon-sm" %} Upload and check</button>
+    </div>
+  </form>
+</div></div>
+
+{% if recent %}
+<div class="card mt-6">
+  <div class="card-header"><h2>Your recent imports</h2></div>
+  <div class="table-scroll"><table class="data-table">
+    <thead><tr><th scope="col">File</th><th scope="col">Uploaded</th><th scope="col" class="right">Rows</th><th scope="col" class="right">With errors</th><th scope="col">State</th></tr></thead>
+    <tbody>{% for b in recent %}<tr>
+      <th scope="row"><a href="{% url 'import_preview' b.pk %}">{{ b.file_name }}</a></th>
+      <td><time datetime="{{ b.created_at|isodate }}" data-relative>{{ b.created_at|date:"d M Y H:i" }}</time></td>
+      <td class="num">{{ b.valid_count|add:b.error_count|num }}</td><td class="num">{{ b.error_count|num }}</td>
+      <td><span class="badge badge-{% if b.state == 'done' %}success{% elif b.state == 'discarded' %}neutral{% else %}warning{% endif %}">{{ b.get_state_display }}</span></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

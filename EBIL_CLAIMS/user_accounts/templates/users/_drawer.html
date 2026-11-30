@@ -1,0 +1,70 @@
+{% load portal %}
+<div id="drawer-content" class="drawer-inner" data-mode="user" data-user-id="{{ target.pk }}">
+  <header class="drawer-header">
+    <div class="top">
+      <span class="avatar avatar-lg" aria-hidden="true">{{ target.first_name|slice:":1"|upper }}{{ target.last_name|slice:":1"|upper }}</span>
+      <div><p class="xs muted mono">{{ target.username }}</p><h2 id="drawer-title">{{ target.first_name }} {{ target.last_name }}</h2></div>
+      <div class="tools"><button type="button" class="icon-btn" data-close-drawer aria-label="Close (Esc)">{% icon "x" %}</button></div>
+    </div>
+    <div class="meta">
+      {% if target_details %}<span class="badge badge-plain role-{{ target_details.role|slugify }}">{{ target_details.role }}</span>{% endif %}
+      <span class="badge badge-{{ target_status.2 }}">{{ target_status.1 }}</span>
+      {% if just_saved %}<span class="check-pop" role="status">{% icon "check-circle" %}<span class="sr-only">Saved</span></span>{% endif %}
+    </div>
+  </header>
+  <form id="user-form" class="drawer-body" method="post" action="{% url 'user_drawer' target.pk %}" novalidate
+        hx-post="{% url 'user_drawer' target.pk %}" hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML"
+        hx-disabled-elt="#user-save" data-dirty-guard>
+    {% csrf_token %}
+    {% include "users/_fields.html" %}
+
+    <section class="form-section">
+      <h3>{% icon "history" "icon-sm" %} Account</h3>
+      <dl class="detail-grid">
+        <div class="detail"><dt>Created</dt><dd>{{ target.date_joined|date:"d M Y" }}{% if target_details.created_by %} by {{ target_details.created_by.get_full_name|default:target_details.created_by.username }}{% endif %}</dd></div>
+        <div class="detail"><dt>Last sign-in</dt><dd>{% if target.last_login %}<time datetime="{{ target.last_login|isodate }}" data-relative>{{ target.last_login|date:"d M Y H:i" }}</time>{% else %}Never{% endif %}</dd></div>
+        {% if target_details.must_change_password and target_details.temporary_password_expires_at %}
+          <div class="detail span-2"><dt>Temporary password expires</dt><dd>{{ target_details.temporary_password_expires_at|date:"d M Y H:i" }}</dd></div>
+        {% endif %}
+      </dl>
+      {% if activity %}
+      <h4 class="small muted mt-4">Recent activity</h4>
+      <ul class="activity-list">
+        {% for a in activity %}<li><span>{{ a.actor_display }}</span> <strong>{{ a.action }}</strong>
+          {% if a.details.from %}({{ a.details.from }} → {{ a.details.to }}){% endif %}{% if a.details.handler %}({{ a.details.handler }}){% endif %}
+          <time class="subtle" datetime="{{ a.created_at|isodate }}" data-relative>{{ a.created_at|date:"d M Y H:i" }}</time></li>{% endfor %}
+      </ul>
+      {% endif %}
+    </section>
+
+    {% if not is_self %}
+    <section class="form-section">
+      <h3>{% icon "key" "icon-sm" %} Actions</h3>
+      <div class="row row-wrap">
+        <button type="button" class="btn btn-secondary" hx-post="{% url 'user_reset_password' target.pk %}" hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML"
+                hx-confirm="A new temporary password will be emailed to {{ target.email|default:'(no email)' }}. Their current password stops working."
+                data-confirm-title="Reset password?" data-confirm-label="Reset and email" data-requires-online>{% icon "mail" "icon-sm" %} Reset password</button>
+        {% if target.is_active %}
+          <button type="button" class="btn btn-secondary" hx-post="{% url 'user_set_active' target.pk %}" hx-vals='{"active": "0"}' hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML"
+                  hx-confirm="{{ target.username }} will not be able to sign in until you reactivate the account."
+                  data-confirm-title="Deactivate this user?" data-confirm-label="Deactivate" data-requires-online>{% icon "user-x" "icon-sm" %} Deactivate</button>
+        {% else %}
+          <button type="button" class="btn btn-secondary" hx-post="{% url 'user_set_active' target.pk %}" hx-vals='{"active": "1"}' hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML"
+                  data-requires-online>{% icon "user-check" "icon-sm" %} Reactivate</button>
+        {% endif %}
+      </div>
+    </section>
+    <section class="form-section danger-zone">
+      <h3>{% icon "alert-triangle" "icon-sm" %} Danger zone</h3>
+      <p class="small muted">Deleting hides the account and blocks sign-in. Claim history and the audit log keep the name.</p>
+      <button type="button" class="btn btn-danger-outline mt-2" hx-post="{% url 'user_delete' target.pk %}" hx-swap="none"
+              hx-confirm="This removes {{ target.first_name }} {{ target.last_name }} from the portal." data-confirm-title="Delete this user?"
+              data-confirm-label="Delete user" data-confirm-danger="true" data-confirm-type="{{ target.username }}" data-requires-online>{% icon "trash" "icon-sm" %} Delete user</button>
+    </section>
+    {% endif %}
+  </form>
+  <footer class="drawer-footer"><span class="grow"></span>
+    <button type="button" class="btn btn-secondary" data-close-drawer>Close</button>
+    <button type="submit" form="user-form" class="btn btn-primary" id="user-save" data-requires-online>{% icon "save" "icon-sm" %} Save</button>
+  </footer>
+</div>

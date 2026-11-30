@@ -1,0 +1,6 @@
+{% load portal %}<div id="dup-warning" aria-live="polite">{% if duplicates %}
+  <div class="alert alert-warning mb-4">{% icon "alert-triangle" %}
+    <div class="alert-body"><div class="alert-title">Possible duplicate</div>
+      These pending claims look similar. You can still save if this is a different claim.
+      <ul>{% for c in duplicates %}<li><a href="{% url 'claim_detail' c.id %}" target="_blank" rel="noopener" hx-boost="false">#{{ c.id }} {{ c.name_of_insured }}</a> · lodged {{ c.intimation_date|date:"d M Y" }} · {{ c.handler.name }}</li>{% endfor %}</ul>
+    </div></div>{% endif %}</div>

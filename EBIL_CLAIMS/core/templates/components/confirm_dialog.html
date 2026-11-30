@@ -1,0 +1,26 @@
+{% load portal %}
+{# Native <dialog> that replaces SweetAlert2's confirm for destructive actions. #}
+<dialog class="dialog" id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+  <form method="dialog">
+    <div class="dialog-header">
+      <span class="dialog-icon" id="confirm-icon">{% icon "alert-triangle" %}</span>
+      <h2 id="confirm-title">Are you sure?</h2>
+    </div>
+    <div class="dialog-body stack-sm">
+      <p id="confirm-message"></p>
+      <div class="field" id="confirm-reason-wrap" hidden>
+        <label for="confirm-reason">Reason <span class="req">*</span></label>
+        <textarea class="textarea" id="confirm-reason" rows="3" maxlength="500"></textarea>
+        <span class="hint">Recorded in the claim history.</span>
+      </div>
+      <div class="field" id="confirm-type-wrap" hidden>
+        <label for="confirm-type" id="confirm-type-label">Type to confirm</label>
+        <input class="input" id="confirm-type" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="btn btn-secondary" data-close-dialog>Cancel</button>
+      <button type="button" class="btn btn-primary" id="confirm-ok">Confirm</button>
+    </div>
+  </form>
+</dialog>

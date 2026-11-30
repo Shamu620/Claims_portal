@@ -1,0 +1,14 @@
+{% load portal %}<div id="global-search-results" class="search-results" role="listbox">{% if q %}
+{% for c in results %}
+  <a class="search-result" role="option" id="sr-{{ c.id }}" aria-selected="false"
+     href="{% url 'claims_list' slug_for|get_item:c.category %}?status=all&open={{ c.id }}"
+     hx-boost="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML">
+    <span class="badge badge-cat-{{ c.category|cat_slug }} badge-plain">{{ c.category|cat_label }}</span>
+    <span><strong>{{ c.name_of_insured }}</strong><br><span class="xs muted mono">#{{ c.id }}{% if c.category == 'Motor' %} · {{ c.motor_details.registration_number }}{% endif %}</span></span>
+    <span class="meta xs">{% if c.status == 'Pending' %}{% days_pill c.days_pending c.status %}{% else %}<span class="badge badge-neutral">Closed</span>{% endif %}</span>
+  </a>
+{% empty %}
+  <div class="search-empty">No claims match “{{ q }}”. Try a name, a registration number or a claim ID.</div>
+{% endfor %}
+{% if results|length == 8 %}<a class="search-result small" href="{% url 'claims_list' 'all' %}?status=all&q={{ q|urlencode }}">See all results for “{{ q }}” {% icon "arrow-right" "icon-sm" %}</a>{% endif %}
+{% endif %}</div>

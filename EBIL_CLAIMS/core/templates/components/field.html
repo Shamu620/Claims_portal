@@ -1,0 +1,46 @@
+{% load portal %}{# Expects: spec, value, error, opts, initial (optional), readonly (optional) #}
+{% with fid="f-"|add:spec.name %}
+<div class="field{% if spec.span == 2 or spec.kind == 'textarea' %} span-2{% endif %}{% if error %} has-error{% endif %}" data-field="{{ spec.name }}">
+  {% if spec.kind == 'checkbox' %}
+    <span class="label">{{ spec.label }}</span>
+    <input type="hidden" name="_present_{{ spec.name }}" value="1">
+    <label class="check" for="{{ fid }}">
+      <input type="checkbox" id="{{ fid }}" name="{{ spec.name }}" {% if value is True or value == 'on' or value == 'True' %}checked{% endif %}
+             data-initial="{% if initial is True or initial == 'True' %}on{% else %}off{% endif %}" {% if readonly %}disabled{% endif %}> Yes, fully documented
+    </label>
+  {% else %}
+    <label for="{{ fid }}">{{ spec.label }}{% if spec.required %}<span class="req" aria-hidden="true">*</span>{% endif %}</label>
+    {% if readonly %}
+      <input class="input" id="{{ fid }}" value="{{ value }}" readonly>
+    {% elif spec.kind == 'textarea' %}
+      <textarea class="textarea" id="{{ fid }}" name="{{ spec.name }}" rows="4" {% if spec.maxlength %}maxlength="{{ spec.maxlength }}"{% endif %}
+                data-initial="{{ initial|default_if_none:'' }}" {% if error %}aria-invalid="true" aria-describedby="err-{{ spec.name }}"{% endif %}>{{ value|default_if_none:'' }}</textarea>
+    {% elif spec.kind == 'select' %}
+      <select class="select" id="{{ fid }}" name="{{ spec.name }}" {% if spec.required %}required{% endif %}
+              data-initial="{{ initial|default_if_none:'' }}" {% if error %}aria-invalid="true" aria-describedby="err-{{ spec.name }}"{% endif %}>
+        <option value="" {% if not value %}selected{% endif %} {% if spec.required %}disabled{% endif %}>Select…</option>
+        {% for opt in opts %}<option value="{{ opt }}" {% if opt == value %}selected{% endif %}>{{ opt }}</option>{% endfor %}
+      </select>
+    {% elif spec.kind == 'list' %}
+      {# Searchable select: native input + datalist; the server checks the value is in the list. #}
+      <input class="input" id="{{ fid }}" name="{{ spec.name }}" list="dl-{{ spec.name }}" value="{{ value|default_if_none:'' }}"
+             autocomplete="off" {% if spec.required %}required{% endif %} data-initial="{{ initial|default_if_none:'' }}"
+             data-allowed-list="dl-{{ spec.name }}" {% if error %}aria-invalid="true" aria-describedby="err-{{ spec.name }}"{% endif %}>
+      <datalist id="dl-{{ spec.name }}">{% for opt in opts %}<option value="{{ opt }}"></option>{% endfor %}</datalist>
+    {% elif spec.kind == 'date' %}
+      <input class="input num" type="date" id="{{ fid }}" name="{{ spec.name }}" value="{{ value|default_if_none:'' }}" max="{% now 'Y-m-d' %}"
+             {% if spec.required %}required{% endif %} data-initial="{{ initial|default_if_none:'' }}" {% if error %}aria-invalid="true" aria-describedby="err-{{ spec.name }}"{% endif %}>
+    {% elif spec.kind == 'money' %}
+      <input class="input num" type="text" inputmode="decimal" id="{{ fid }}" name="{{ spec.name }}" value="{{ value|default_if_none:'' }}"
+             pattern="[0-9,]*(\.[0-9]{0,2})?" data-money data-initial="{{ initial|default_if_none:'' }}" placeholder="0.00"
+             {% if error %}aria-invalid="true" aria-describedby="err-{{ spec.name }}"{% endif %}>
+    {% else %}
+      <input class="input" type="text" id="{{ fid }}" name="{{ spec.name }}" value="{{ value|default_if_none:'' }}"
+             {% if spec.maxlength %}maxlength="{{ spec.maxlength }}"{% endif %} {% if spec.required %}required{% endif %}
+             data-initial="{{ initial|default_if_none:'' }}" {% if error %}aria-invalid="true" aria-describedby="err-{{ spec.name }}"{% endif %}>
+    {% endif %}
+  {% endif %}
+  {% if spec.hint and not error %}<span class="hint">{{ spec.hint }}</span>{% endif %}
+  <span class="error" id="err-{{ spec.name }}" role="alert" {% if not error %}hidden{% endif %}>{% if error %}{% icon "alert-triangle" "icon-sm" %}{% endif %}<span>{{ error }}</span></span>
+</div>
+{% endwith %}

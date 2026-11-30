@@ -1,0 +1,10 @@
+{% load portal %}<div id="notif-list">
+  <div class="menu-header row"><span class="name">Notifications</span>
+    {% if unread %}<button type="button" class="btn btn-sm btn-ghost ml-auto" hx-post="{% url 'notifications_read' %}" hx-target="#notif-list" hx-select="#notif-list" hx-swap="outerHTML">Mark all read</button>{% endif %}</div>
+  {% for n in items %}
+    <a class="notif-item{% if not n.read_at %} is-unread{% endif %}" href="{% url 'notification_open' n.pk %}" hx-boost="false">
+      <span>{{ n.message }}</span><time class="when" datetime="{{ n.created_at|isodate }}" data-relative>{{ n.created_at|date:"d M H:i" }}</time></a>
+  {% empty %}
+    <div class="search-empty">You're all caught up. Assignments, overdue claims and finished exports appear here.</div>
+  {% endfor %}
+</div>

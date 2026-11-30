@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Reference lists{% endblock %}
+{% block head %}{% endblock %}
+{% block page_header %}
+<div class="page-header"><div class="titles">
+  <ol class="breadcrumbs"><li>Administration</li><li aria-current="page">Lists</li></ol>
+  <h1>Reference lists</h1>
+  <p class="subtitle">The values offered in every claim form and filter. Changes apply everywhere at once.</p>
+</div></div>
+{% endblock %}
+{% block content %}
+<div class="list-cards">
+  {% for card in cards %}
+    <a class="card list-card" href="{% url 'reference_list' card.kind %}">
+      <span class="kpi-top"><span class="kpi-icon">{% icon card.icon %}</span>{{ card.title }}</span>
+      <span class="count">{{ card.active|num }}</span>
+      <span class="xs muted">active{% if card.total != card.active %} · {{ card.total|add:"0"|num }} in total{% endif %}</span>
+      <span class="small muted">{{ card.description }}</span>
+    </a>
+  {% endfor %}
+</div>
+{% endblock %}
