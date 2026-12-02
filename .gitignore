@@ -39,3 +39,11 @@ EBIL_CLAIMS/core/static/core/dist/
 htmlcov/
 e2e/.artifacts/
 .lighthouseci/
+
+
+
+.claude/
+problems.md
+proposed chnages.md
+solved.md
+.github/
