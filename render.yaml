@@ -2,7 +2,7 @@
 # Free web service built from the Dockerfile; database is the existing Supabase project.
 services:
   - type: web
-    name: ebil-claims
+    name: novact-claims
     runtime: docker
     plan: free
     branch: ui/change-appearance

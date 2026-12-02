@@ -78,7 +78,7 @@ CSRF_COOKIE_HTTPONLY = False       # JS reads the CSRF token to send it in the X
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
 
-# Render sets this to the service's public host name (e.g. ebil-claims.onrender.com).
+# Render sets this to the service's public host name (e.g. novact-claims.onrender.com).
 RENDER_EXTERNAL_HOSTNAME = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
 if RENDER_EXTERNAL_HOSTNAME:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
