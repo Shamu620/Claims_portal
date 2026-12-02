@@ -2,7 +2,8 @@
 import multiprocessing
 import os
 
-bind = os.getenv("GUNICORN_BIND", "0.0.0.0:8000")
+# Hosts like Render/Railway pass the port to listen on in $PORT.
+bind = os.getenv("GUNICORN_BIND", f"0.0.0.0:{os.getenv('PORT', '8000')}")
 # 2 x CPU + 1 workers is the usual starting point for a sync WSGI app.
 workers = int(os.getenv("GUNICORN_WORKERS", multiprocessing.cpu_count() * 2 + 1))
 threads = int(os.getenv("GUNICORN_THREADS", "1"))

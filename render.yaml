@@ -1,0 +1,53 @@
+# Render Blueprint: Render dashboard -> New -> Blueprint -> pick this repo.
+# Free web service built from the Dockerfile; database is the existing Supabase project.
+services:
+  - type: web
+    name: ebil-claims
+    runtime: docker
+    plan: free
+    branch: ui/change-appearance
+    autoDeploy: true
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: BEHIND_HTTPS_PROXY        # Render terminates HTTPS and sets X-Forwarded-Proto
+        value: "True"
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: PORT
+        value: "8000"
+      - key: GUNICORN_WORKERS          # free instance has 512 MB RAM
+        value: "2"
+      - key: GUNICORN_THREADS
+        value: "2"
+      - key: RUN_MIGRATIONS
+        value: "1"
+      - key: USE_LOCAL_DB
+        value: "False"
+      # --- Supabase (Project Settings -> Database -> Connection pooling) ---
+      - key: DB_HOST
+        sync: false
+      - key: DB_PORT
+        value: "6543"
+      - key: DB_NAME
+        value: postgres
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      # --- Email (optional; same values as your local .env) ---
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false
