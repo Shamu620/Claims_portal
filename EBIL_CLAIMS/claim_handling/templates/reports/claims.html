@@ -1,0 +1,27 @@
+{% extends "reports/_layout.html" %}
+{% load portal %}
+{% block title %}Claims data{% endblock %}
+{% block report_actions %}{% if can_export %}<a class="btn btn-secondary" href="{% url 'claims_export' %}?list=all&amp;default_status=all&amp;{{ export_query }}" hx-boost="false" data-export="{% url 'claims_export' %}" data-export-list="all" data-export-query="default_status=all&amp;{{ export_query }}">{% icon "download" %} Export XLSX</a>{% endif %}{% endblock %}
+{% block extra_filters %}
+  <label class="sr-only" for="r-status">Status</label>
+  <select class="select" id="r-status" name="status">
+    <option value="all" {% if params.status == 'all' %}selected{% endif %}>All statuses</option>
+    <option value="Pending" {% if params.status == 'Pending' %}selected{% endif %}>Pending</option>
+    <option value="Closed" {% if params.status == 'Closed' %}selected{% endif %}>Closed</option>
+  </select>
+  <label class="sr-only" for="r-handler">Handler</label>
+  <select class="select" id="r-handler" name="handler"><option value="">All handlers</option>
+    {% for name in options.handlers %}<option value="{{ name }}" {% if params.handler == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <label class="sr-only" for="r-sub">Sub-status</label>
+  <select class="select" id="r-sub" name="sub_status"><option value="">All sub-statuses</option>
+    {% for name in options.sub_statuses %}<option value="{{ name }}" {% if params.sub_status == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <label class="sr-only" for="r-q">Search</label>
+  <input class="input" type="search" id="r-q" name="q" value="{{ params.q }}" placeholder="Insured, reg. no. or ID">
+  <input type="hidden" name="sort" value="{{ params.sort }}">
+{% endblock %}
+{% block report %}
+<p class="xs muted mb-4">Claims intimated {{ filters.label }}. Click a row to open the claim. The export uses exactly these filters.</p>
+{% include "claims/_table.html" %}
+{% endblock %}

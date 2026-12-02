@@ -1,0 +1,27 @@
+{
+  "name": "ebil-claims-frontend",
+  "private": true,
+  "description": "Build-time only: vendors third-party assets and minifies the app's JS/CSS. The Django app has no runtime Node dependency.",
+  "type": "module",
+  "scripts": {
+    "vendor": "node build.mjs vendor",
+    "build": "node build.mjs dist",
+    "lint": "cd ../EBIL_CLAIMS/core/static/core && eslint -c ../../../../frontend/eslint.config.mjs js && stylelint --config ../../../../frontend/.stylelintrc.json \"css/*.css\"",
+    "lhci": "lhci autorun --config=../lighthouserc.json"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "chart.js": "^4.5.1",
+    "esbuild": "^0.25.0",
+    "htmx-ext-preload": "^2.1.0",
+    "htmx.org": "^2.0.4",
+    "lucide-static": "^0.460.0",
+    "eslint": "^9.20.0",
+    "@eslint/js": "^9.20.0",
+    "globals": "^15.14.0",
+    "stylelint": "^16.14.0",
+    "stylelint-config-standard": "^37.0.0",
+    "axe-core": "^4.10.0",
+    "@lhci/cli": "^0.14.0"
+  }
+}

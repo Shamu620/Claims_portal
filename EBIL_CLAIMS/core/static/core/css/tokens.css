@@ -1,0 +1,200 @@
+/* =========================================================================
+   Design tokens: the ONLY file allowed to contain raw colour values.
+   Every colour, space, radius, shadow and duration in the app comes from here.
+   (stylelint enforces "no hex colours" everywhere else.)
+   ========================================================================= */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light;
+
+  /* ---- Brand ---------------------------------------------------------- */
+  --brand-navy-900: #0f1f38;   /* top bar, sidebar, primary buttons (16.5:1 on white) */
+  --brand-navy-800: #162a4a;
+  --brand-navy-700: #1e3a5f;   /* hover on navy surfaces */
+  --brand-navy-100: #dbe4f0;
+  --brand-navy-50: #eef2f8;    /* selected row, active nav background */
+  --brand-gold-500: #c9a227;   /* ACCENT ONLY: indicators, focus rings, icons. Never text on white. */
+  --brand-gold-700: #8a6d12;   /* gold text / links on white (4.9:1) */
+  --brand-gold-50: #fbf6e6;    /* highlight backgrounds */
+
+  /* ---- Neutrals ------------------------------------------------------- */
+  --neutral-900: #1e293b;      /* body text (14:1) */
+  --neutral-700: #334155;
+  --neutral-600: #475569;      /* secondary text (7.6:1) */
+  --neutral-500: #64748b;      /* placeholder / meta (4.8:1) */
+  --neutral-300: #cbd5e1;
+  --neutral-200: #e2e8f0;      /* borders, dividers */
+  --neutral-100: #f1f5f9;
+  --neutral-50: #f8fafc;       /* page background */
+  --surface: #ffffff;          /* cards, tables, dialogs */
+  --white: #ffffff;
+
+  /* ---- Status --------------------------------------------------------- */
+  --success-700: #15803d;
+  --success-500: #22c55e;
+  --success-50: #f0fdf4;
+  --warning-700: #b45309;
+  --warning-500: #f59e0b;
+  --warning-50: #fffbeb;
+  --danger-700: #b91c1c;
+  --danger-500: #ef4444;
+  --danger-50: #fef2f2;
+  --info-700: #1d4ed8;
+  --info-50: #eff6ff;
+
+  /* ---- Categories (card, badge, chart series) ------------------------- */
+  --cat-motor: var(--brand-navy-900);
+  --cat-motor-bg: var(--brand-navy-50);
+  --cat-non-motor: #0f766e;
+  --cat-non-motor-bg: #ecfdf9;
+  --cat-credit-life: #7e22ce;
+  --cat-credit-life-bg: #f7f0fe;
+  --cat-legal: #475569;
+  --cat-legal-bg: #f1f5f9;
+
+  /* ---- Charts (same tokens as the UI) --------------------------------- */
+  --chart-1: var(--brand-navy-900);
+  --chart-2: var(--brand-gold-500);
+  --chart-3: #0f766e;
+  --chart-4: #7e22ce;
+  --chart-5: #1d4ed8;
+  --chart-6: #b45309;
+  --chart-7: #be185d;
+  --chart-8: #475569;
+  --chart-grid: var(--neutral-200);
+
+  /* ---- Semantic aliases ----------------------------------------------- */
+  --bg: var(--neutral-50);
+  --text: var(--neutral-900);
+  --text-muted: var(--neutral-600);
+  --text-subtle: var(--neutral-500);
+  --border: var(--neutral-200);
+  --border-strong: var(--neutral-300);
+  --link: var(--info-700);
+  --focus: var(--brand-gold-500);
+  --row-hover: var(--neutral-100);
+  --row-selected: var(--brand-navy-50);
+  --zebra: #fbfcfe;
+  --overlay: rgb(15 31 56 / 0.45);
+  --skeleton: var(--neutral-100);
+  --skeleton-shine: var(--neutral-200);
+  --shell-bg: var(--brand-navy-900);
+  --shell-text: #e6ecf5;
+  --shell-muted: #9fb0c8;
+  --shell-hover: var(--brand-navy-700);
+  --shell-active-bg: rgb(201 162 39 / 0.14);
+  --shell-subtle: rgb(255 255 255 / 0.08);
+  --shell-divider: rgb(255 255 255 / 0.06);
+
+  /* ---- Typography ----------------------------------------------------- */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;    /* table body */
+  --text-md: 1rem;        /* body */
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 2rem;       /* page titles / KPI numbers */
+  --weight-body: 400;
+  --weight-label: 500;
+  --weight-heading: 600;
+  --weight-kpi: 700;
+  --leading: 1.5;
+
+  /* ---- Spacing (4 px scale) ------------------------------------------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* ---- Radius --------------------------------------------------------- */
+  --radius-sm: 6px;       /* inputs, badges */
+  --radius-md: 10px;      /* cards, dialogs */
+  --radius-full: 999px;   /* pills, avatar */
+
+  /* ---- Elevation (cool navy-tinted) ----------------------------------- */
+  --shadow-1: 0 1px 2px rgb(15 31 56 / 0.06), 0 1px 3px rgb(15 31 56 / 0.08);
+  --shadow-2: 0 4px 12px rgb(15 31 56 / 0.1), 0 2px 4px rgb(15 31 56 / 0.06);
+  --shadow-3: 0 20px 48px rgb(15 31 56 / 0.2), 0 8px 16px rgb(15 31 56 / 0.08);
+
+  /* ---- Motion --------------------------------------------------------- */
+  --dur-fast: 120ms;      /* hover / focus colour, button press */
+  --dur-base: 200ms;      /* dropdowns, toasts, tab underline, row highlight */
+  --dur-slow: 300ms;      /* dialogs, drawer, page cross-fade */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+
+  /* ---- Layout --------------------------------------------------------- */
+  --topbar-h: 56px;
+  --sidebar-w: 240px;
+  --sidebar-w-collapsed: 64px;
+  --drawer-w: min(640px, 100vw);
+  --row-h: 44px;
+}
+
+/* Compact table density */
+[data-density="compact"] {
+  --row-h: 34px;
+}
+
+/* ---- Dark theme: one block of overrides ------------------------------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1424;
+  --surface: #111d31;
+  --text: #e6ecf5;
+  --text-muted: #a8b6cc;
+  --text-subtle: #8394ad;
+  --border: #22324d;
+  --border-strong: #2f4364;
+  --link: #8fb3ff;
+  --row-hover: #16243b;
+  --row-selected: #1b2c48;
+  --zebra: #0f1a2c;
+  --skeleton: #17253c;
+  --skeleton-shine: #1f304c;
+  --neutral-50: #0b1424;
+  --neutral-100: #16243b;
+  --neutral-200: #22324d;
+  --brand-navy-50: #1b2c48;
+  --brand-gold-50: #2a2412;
+  --brand-gold-700: #e3c35a;
+  --success-50: #0f2a1c;
+  --success-700: #4ade80;
+  --warning-50: #2d2110;
+  --warning-700: #fbbf24;
+  --danger-50: #2e1414;
+  --danger-700: #f87171;
+  --info-50: #111f3d;
+  --info-700: #8fb3ff;
+  --cat-motor: #8fb3ff;
+  --cat-motor-bg: #1b2c48;
+  --cat-non-motor: #2dd4bf;
+  --cat-non-motor-bg: #10302c;
+  --cat-credit-life: #c084fc;
+  --cat-credit-life-bg: #2a1840;
+  --cat-legal-bg: #1d2638;
+  --cat-legal: #a8b6cc;
+  --chart-1: #8fb3ff;
+  --chart-grid: #22324d;
+  --shell-bg: #08101d;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.45);
+  --shadow-3: 0 20px 48px rgb(0 0 0 / 0.55);
+}

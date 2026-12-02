@@ -5,18 +5,26 @@ from django.db import IntegrityError, transaction
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
+from claim_handling.models import Branch
+from core.permissions import Role
 from user_accounts.models import MoreUserDetails
 
 
 class MoreUserDetailsSerializer(serializers.ModelSerializer):
+    # Default branch for new claims, given by name; must be an active branch.
+    branch = serializers.SlugRelatedField(slug_field='name', queryset=Branch.objects.filter(is_active=True),
+                                          required=False, allow_null=True)
+
     class Meta:
         model = MoreUserDetails
-        fields = ['role', 'pf']
+        fields = ['role', 'pf', 'branch']
         extra_kwargs = {'pf': {'validators': []}}  # uniqueness checked in the parent serializer (and by the DB)
 
 
 def other_admins_exist(excluding_user):
-    return MoreUserDetails.objects.filter(role='Admin').exclude(details=excluding_user).exists()
+    """True if another ACTIVE, non-deleted administrator remains."""
+    return (MoreUserDetails.objects.filter(role=Role.ADMIN, deleted_at__isnull=True, details__is_active=True)
+            .exclude(details=excluding_user).exists())
 
 
 class UserDetailsSerializer(serializers.ModelSerializer):
@@ -76,9 +84,9 @@ class UserDetailsSerializer(serializers.ModelSerializer):
 
         # Never demote the last remaining admin.
         new_role = (attrs.get('more_user_details') or {}).get('role')
-        if self.instance is not None and new_role and new_role != 'Admin':
+        if self.instance is not None and new_role and new_role != Role.ADMIN:
             current_role = getattr(getattr(self.instance, 'more_user_details', None), 'role', None)
-            if current_role == 'Admin' and not other_admins_exist(self.instance):
+            if current_role == Role.ADMIN and not other_admins_exist(self.instance):
                 raise ValidationError({'more_user_details': {'role': 'You cannot demote the last administrator.'}})
         return attrs
 
@@ -88,6 +96,9 @@ class UserDetailsSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         more_user_details = validated_data.pop('more_user_details')
+        created_by = self.context.get('created_by')
+        if created_by is not None and getattr(created_by, 'is_authenticated', False):
+            more_user_details['created_by'] = created_by
         username = self._build_username(validated_data['first_name'], validated_data['last_name'],
                                         more_user_details['pf'])
         if User.objects.filter(username__iexact=username).exists():

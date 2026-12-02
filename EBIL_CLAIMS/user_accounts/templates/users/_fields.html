@@ -1,0 +1,40 @@
+{% load portal %}
+{% if general_errors %}<div class="alert alert-danger form-errors" role="alert">{% icon "x-circle" %}<div class="alert-body"><ul>{% for e in general_errors %}<li>{{ e }}</li>{% endfor %}</ul></div></div>
+{% elif errors %}<div class="alert alert-danger form-errors" role="alert">{% icon "x-circle" %}<div class="alert-body">Please correct the highlighted field{{ errors|length|pluralize }}.</div></div>{% endif %}
+<section class="form-section">
+  <h3>{% icon "user" "icon-sm" %} Person</h3>
+  <div class="form-grid">
+    <div class="field{% if errors.first_name %} has-error{% endif %}"><label for="u-first">First name<span class="req">*</span></label>
+      <input class="input" id="u-first" name="first_name" value="{{ values.first_name }}" required maxlength="150" {% if errors.first_name %}aria-invalid="true"{% endif %}>
+      {% if errors.first_name %}<span class="error" role="alert">{{ errors.first_name }}</span>{% endif %}</div>
+    <div class="field{% if errors.last_name %} has-error{% endif %}"><label for="u-last">Last name<span class="req">*</span></label>
+      <input class="input" id="u-last" name="last_name" value="{{ values.last_name }}" required maxlength="150" {% if errors.last_name %}aria-invalid="true"{% endif %}>
+      {% if errors.last_name %}<span class="error" role="alert">{{ errors.last_name }}</span>{% endif %}</div>
+    <div class="field span-2{% if errors.email %} has-error{% endif %}"><label for="u-email">Email<span class="req">*</span></label>
+      <input class="input" type="email" id="u-email" name="email" value="{{ values.email }}" required {% if errors.email %}aria-invalid="true"{% endif %}>
+      {% if errors.email %}<span class="error" role="alert">{{ errors.email }}</span>{% else %}<span class="hint">Used for sign-in and password emails.</span>{% endif %}</div>
+  </div>
+</section>
+<section class="form-section">
+  <h3>{% icon "shield-check" "icon-sm" %} Access</h3>
+  <div class="form-grid">
+    <div class="field{% if errors.role %} has-error{% endif %}"><label for="u-role">Role<span class="req">*</span></label>
+      <select class="select" id="u-role" name="role" required>
+        {% for value, label in roles %}<option value="{{ value }}" {% if values.role == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      {% if errors.role %}<span class="error" role="alert">{{ errors.role }}</span>{% else %}<span class="hint">Admins manage users and lists; Viewers can only read and export.</span>{% endif %}</div>
+    <div class="field{% if errors.pf %} has-error{% endif %}"><label for="u-pf">PF number<span class="req">*</span></label>
+      <input class="input mono" id="u-pf" name="pf" value="{{ values.pf }}" required maxlength="10" {% if errors.pf %}aria-invalid="true"{% endif %}>
+      {% if errors.pf %}<span class="error" role="alert">{{ errors.pf }}</span>{% endif %}</div>
+    <div class="field{% if errors.branch %} has-error{% endif %}"><label for="u-branch">Default branch</label>
+      <select class="select" id="u-branch" name="branch"><option value="">None</option>
+        {% for name in branches %}<option value="{{ name }}" {% if values.branch == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      {% if errors.branch %}<span class="error" role="alert">{{ errors.branch }}</span>{% else %}<span class="hint">Pre-filled on new claims.</span>{% endif %}</div>
+    <div class="field{% if errors.handler %} has-error{% endif %}"><label for="u-handler">Works as handler</label>
+      <select class="select" id="u-handler" name="handler"><option value="">Not a handler</option>
+        {% for pk, name in handlers %}<option value="{{ pk }}" {% if values.handler|stringformat:'s' == pk|stringformat:'s' %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      {% if errors.handler %}<span class="error" role="alert">{{ errors.handler }}</span>{% else %}<span class="hint">Enables "My claims" and assignment notifications.</span>{% endif %}</div>
+  </div>
+</section>

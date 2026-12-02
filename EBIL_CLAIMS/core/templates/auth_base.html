@@ -1,0 +1,46 @@
+{% load static portal %}<!doctype html>
+{# One layout for sign-in, password, two-factor and error pages. Must render #}
+{# without context processors (the 500 page has no request context). #}
+<html lang="en" data-theme="light" data-sprite="{% static 'core/icons/sprite.svg' %}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Sign in{% endblock %} · Novact Claims</title>
+  <link rel="preload" href="{% static 'core/fonts/inter-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% asset 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/base.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/components.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/auth.css' %}">
+  <link rel="icon" type="image/svg+xml" href="{% static 'claim_handling/shield_icon.svg' %}">
+  <script src="{% asset 'js/api.js' %}" defer></script>
+  <script src="{% asset 'js/auth.js' %}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#auth-main">Skip to content</a>
+  <div class="auth">
+    <aside class="auth-brand" aria-hidden="true">
+      <div class="auth-logo"><span class="brand-mark">{% icon "shield" %}</span>Novact Claims</div>
+      <div class="auth-tagline">
+        <h2>Every claim, from <em>intimation</em> to <em>payment</em>.</h2>
+        <p>Track, settle and report on Motor, Non-Motor and Credit Life claims in one place.</p>
+        <ul class="auth-points">
+          <li>{% icon "check-circle" %} One view of every pending claim</li>
+          <li>{% icon "clock" %} Turnaround times you can trust</li>
+          <li>{% icon "shield-check" %} Every change recorded and audited</li>
+        </ul>
+      </div>
+      <p class="auth-copy">&copy; {% now "Y" %} Novact Claims Portal</p>
+    </aside>
+    <main class="auth-main" id="auth-main" tabindex="-1">
+      <div>
+        <div class="auth-mobile-logo auth-logo"><span class="brand-mark">{% icon "shield" %}</span>Novact Claims</div>
+        <div class="auth-card {% block card_class %}{% endblock %}">
+          {% block card %}{% endblock %}
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

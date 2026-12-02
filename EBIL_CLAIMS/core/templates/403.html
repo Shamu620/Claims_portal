@@ -1,0 +1,15 @@
+{% extends "auth_base.html" %}
+{% load portal %}
+{% block title %}Access denied{% endblock %}
+{% block card %}
+<div class="auth-icon danger">{% icon "lock" %}</div>
+<div class="error-code" aria-hidden="true">403</div>
+<h1>Access denied</h1>
+<p class="lead">{% if message %}{{ message }}{% else %}Your account isn't allowed to open this page or do this action.{% endif %}</p>
+<p class="small muted mt-2">If you think you should have access, ask an administrator to check your role.</p>
+<div class="auth-actions">
+  <a class="btn btn-primary" href="/Home/">{% icon "dashboard" "icon-sm" %} Go to the dashboard</a>
+  <a class="btn btn-secondary" href="/login/">Sign in</a>
+</div>
+{% if request_id %}<div class="request-id">Reference for support: <code>{{ request_id }}</code></div>{% endif %}
+{% endblock %}

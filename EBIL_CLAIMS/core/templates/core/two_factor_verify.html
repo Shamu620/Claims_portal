@@ -1,0 +1,23 @@
+{% extends "auth_base.html" %}
+{% load portal %}
+{% block title %}Two-factor verification{% endblock %}
+{% block card %}
+<div class="auth-icon">{% icon "shield-check" %}</div>
+<h1>Confirm it's you</h1>
+<p class="lead">Enter the 6-digit code from your authenticator app. Lost your phone? Use one of your 8-digit backup codes.</p>
+{% include "components/auth_messages.html" %}
+{% if errors %}<div class="alert alert-danger" role="alert">{% icon "x-circle" %}<div class="alert-body">{% for e in errors %}<div>{{ e }}</div>{% endfor %}</div></div>{% endif %}
+<form method="post" action="{% url 'two_factor_verify' %}" data-once novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <div class="field{% if errors %} has-error{% endif %}">
+    <label for="token">Code</label>
+    <input class="input num" id="token" name="token" inputmode="numeric" autocomplete="one-time-code" maxlength="9" required autofocus>
+  </div>
+  <button type="submit" class="btn btn-primary btn-lg btn-block">Verify</button>
+</form>
+<div class="auth-actions">
+  <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit" class="btn btn-ghost btn-sm">{% icon "log-out" "icon-sm" %} Sign out</button></form>
+</div>
+<p class="small muted mt-4">No codes left? Ask another administrator to reset your two-factor login in the Django admin.</p>
+{% endblock %}

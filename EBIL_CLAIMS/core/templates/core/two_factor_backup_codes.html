@@ -1,0 +1,14 @@
+{% extends "auth_base.html" %}
+{% load portal %}
+{% block title %}Backup codes{% endblock %}
+{% block card %}
+<div class="auth-icon success">{% icon "check-circle" %}</div>
+<h1>Two-factor login is on</h1>
+<p class="lead">Save these backup codes somewhere safe. Each one works once, if you can't use your authenticator app. They are shown only now.</p>
+<ul class="codes" id="backup-codes">{% for code in codes %}<li>{{ code }}</li>{% endfor %}</ul>
+<div class="auth-actions">
+  <button type="button" class="btn btn-secondary" data-copy-text="backup-codes">{% icon "copy" "icon-sm" %} Copy codes</button>
+  <button type="button" class="btn btn-secondary" data-print-page>{% icon "printer" "icon-sm" %} Print</button>
+  <a class="btn btn-primary" href="{{ next }}">I've saved them, continue</a>
+</div>
+{% endblock %}

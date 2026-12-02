@@ -1,0 +1,14 @@
+{% load portal %}{% if items %}
+<ul class="attention-list">
+  {% for c in items %}
+  <li>
+    <a href="{% url 'claims_list' 'all' %}?status=all&amp;open={{ c.id }}" data-open-claim="{{ c.id }}">
+      <span class="attention-main"><strong>{{ c.name_of_insured }}</strong>
+        <span class="xs muted">#{{ c.id }} · {{ c.category|cat_label }} · {{ c.handler.name }} · {{ c.underwriter.name }}</span></span>
+      <span class="badge badge-{{ c.sub_status|sub_status_tone }}">{{ c.sub_status }}</span>
+      {% days_pill c.days_pending c.status %}
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<div class="empty small"><p>{{ empty }}</p></div>{% endif %}

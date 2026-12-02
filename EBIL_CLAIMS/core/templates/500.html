@@ -1,0 +1,15 @@
+{% extends "auth_base.html" %}
+{% load portal %}
+{% block title %}Something went wrong{% endblock %}
+{% block card %}
+<div class="auth-icon danger">{% icon "alert-triangle" %}</div>
+<div class="error-code" aria-hidden="true">500</div>
+<h1>Something went wrong</h1>
+<p class="lead">An unexpected error happened on our side. Nothing you did caused it.</p>
+<p class="small muted mt-2">Please try again in a moment. If it keeps happening, contact support and quote the reference below.</p>
+<div class="auth-actions">
+  <a class="btn btn-primary" href="/Home/">{% icon "dashboard" "icon-sm" %} Go to the dashboard</a>
+  <a class="btn btn-secondary" href="/login/">Sign in</a>
+</div>
+{% if request_id %}<div class="request-id">Reference for support: <code>{{ request_id }}</code></div>{% endif %}
+{% endblock %}

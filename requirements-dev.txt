@@ -1,0 +1,21 @@
+-r requirements.txt
+
+# Type checking (not needed at runtime)
+django-stubs==6.1.0
+djangorestframework-stubs==3.17.1
+types-PyYAML==6.0.12.20260724
+mypy
+
+# Lint / format / templates
+ruff
+djlint
+
+# Tests, coverage, supply chain
+coverage
+pip-audit
+
+# End-to-end (Playwright + axe accessibility checks)
+pytest
+pytest-django
+playwright
+pytest-playwright
