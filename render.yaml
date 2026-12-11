@@ -1,10 +1,14 @@
 # Render Blueprint: Render dashboard -> New -> Blueprint -> pick this repo.
 # Free web service built from the Dockerfile; database is the existing Supabase project.
+# Region: Frankfurt is ~25 ms from the Supabase project (eu-north-1, Stockholm).
+# Oregon was ~170 ms per query, which made every page take seconds.
+# NOTE: Render cannot move an existing service; delete and re-create it to change region.
 services:
   - type: web
     name: novact-claims
     runtime: docker
     plan: free
+    region: frankfurt
     branch: ui/change-appearance
     autoDeploy: true
     dockerfilePath: ./Dockerfile
@@ -29,6 +33,13 @@ services:
         value: "1"
       - key: USE_LOCAL_DB
         value: "False"
+      - key: CONN_MAX_AGE              # reuse DB connections instead of a new TLS handshake per request
+        value: "600"
+      - key: REDIS_URL                 # sessions, cache and rate limits in memory instead of the database
+        fromService:
+          type: keyvalue
+          name: novact-cache
+          property: connectionString
       # --- Supabase (Project Settings -> Database -> Connection pooling) ---
       - key: DB_HOST
         sync: false
@@ -51,3 +62,11 @@ services:
         sync: false
       - key: DEFAULT_FROM_EMAIL
         sync: false
+
+  # Free in-memory cache (Redis-compatible), same region as the app. Internal access only.
+  - type: keyvalue
+    name: novact-cache
+    plan: free
+    region: frankfurt
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []

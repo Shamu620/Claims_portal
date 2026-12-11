@@ -261,7 +261,7 @@
     e.preventDefault();
     var qs = link.dataset.exportQuery !== undefined ? link.dataset.exportQuery : window.location.search.replace(/^\?/, "");
     var base = link.dataset.export + "?list=" + encodeURIComponent(link.dataset.exportList) + (qs ? "&" + qs : "");
-    window.api.get(base + "&probe=1").then(function (probe) {
+    window.api.get(base + "&probe=1", { busyElement: link }).then(function (probe) {
       if (!probe.async) { window.location.href = base; return; }
       var body = new URLSearchParams(base.split("?")[1]);
       return window.api.request("POST", link.dataset.export, { body: body, headers: { "Content-Type": "application/x-www-form-urlencoded" } })
@@ -270,7 +270,7 @@
           var tries = 0;
           (function poll() {
             setTimeout(function () {
-              window.api.get(job.status_url).then(function (s) {
+              window.api.get(job.status_url, { background: true }).then(function (s) {
                 if (s.state === "done") {
                   note.dismiss();
                   portal().toast({ type: "success", title: "Your export is ready", message: s.file_name, timeout: 0, actions: [{ label: "Download", href: s.download_url }] });

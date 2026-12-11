@@ -244,6 +244,10 @@ else:
             "CONN_HEALTH_CHECKS": True,
             "OPTIONS": {  # type: ignore[dict-item]
                 "sslmode": "require",  # Supabase requires SSL
+                # The transaction pooler may hand each transaction a different server
+                # connection, so never use server-side prepared statements. This makes
+                # persistent connections (CONN_MAX_AGE > 0) safe behind the pooler.
+                "prepare_threshold": None,
             },
         }
     }

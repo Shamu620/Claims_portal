@@ -35,6 +35,19 @@
   border: 2px solid var(--btn-fg); border-right-color: transparent; animation: spin 700ms linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+/* Links, menu items and icon buttons that are waiting on the server */
+a.is-loading:not(.btn), .menu-item.is-loading, .icon-btn.is-loading { pointer-events: none; opacity: 0.75; }
+a.is-loading:not(.btn)::after, .menu-item.is-loading::after {
+  content: ""; display: inline-block; flex: none; width: 14px; height: 14px; margin-left: var(--space-2);
+  border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+  vertical-align: -2px; animation: spin 700ms linear infinite;
+}
+.icon-btn.is-loading > * { visibility: hidden; }
+.icon-btn.is-loading { position: relative; }
+.icon-btn.is-loading::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: spin 700ms linear infinite;
+}
 kbd {
   display: inline-block; min-width: 20px; padding: 1px 5px; border: 1px solid var(--border-strong); border-bottom-width: 2px;
   border-radius: 4px; background: var(--surface); color: var(--text-muted); font: 500 11px/16px var(--font-sans); text-align: center;
@@ -220,6 +233,8 @@ a.kpi:hover { text-decoration: none; border-color: var(--brand-navy-100); box-sh
 .menu-wrap { position: relative; display: inline-block; }
 .menu {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 50; min-width: 220px; padding: var(--space-1);
+  /* Never taller than the screen: long menus scroll inside themselves. */
+  max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain;
   background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-2);
 }
 .menu[data-align="left"] { left: 0; right: auto; }
@@ -236,6 +251,11 @@ a.kpi:hover { text-decoration: none; border-color: var(--brand-navy-100); box-sh
 .menu-header .name { font-weight: var(--weight-heading); font-size: var(--text-sm); }
 .menu-check { display: flex; gap: var(--space-2); align-items: center; padding: 6px var(--space-3); font-size: var(--text-sm); border-radius: var(--radius-sm); cursor: pointer; }
 .menu-check:hover { background: var(--neutral-100); }
+/* Claims list "View" menu: columns in two compact columns, sized to the screen */
+#view-menu { width: min(440px, calc(100vw - 2 * var(--space-4))); }
+#column-chooser { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-1); }
+#column-chooser .menu-check { padding-block: 5px; }
+@media (max-width: 480px) { #column-chooser { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: no-preference) {
   .menu:not([hidden]) { animation: pop-in var(--dur-base) var(--ease-out); }
   @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }

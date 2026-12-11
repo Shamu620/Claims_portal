@@ -104,6 +104,17 @@
       headers["X-CSRFToken"] = csrfToken();
       if (!navigator.onLine) throw new ApiError(0, "You are offline. Changes are disabled until the connection returns.");
     }
+    // Show the loading bar (ui.js) unless this is a quiet background call.
+    var busy = { elt: options.busyElement || null, done: null };
+    if (!options.background) document.dispatchEvent(new CustomEvent("portal:request", { detail: busy }));
+    try {
+      return await send(method, url, options, headers, body);
+    } finally {
+      if (busy.done) busy.done();
+    }
+  }
+
+  async function send(method, url, options, headers, body) {
     var attempts = method === "GET" ? 2 : 1;
     var lastError;
     for (var attempt = 1; attempt <= attempts; attempt++) {

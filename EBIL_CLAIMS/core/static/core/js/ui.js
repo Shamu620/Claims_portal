@@ -232,30 +232,84 @@
   /* ======================================================================
      htmx integration: CSRF, progress bar, toasts from HX-Trigger, errors
      ====================================================================== */
+  /* Loading bar + busy cursor while the user waits on the server.
+     Every start is paired with exactly one end (see trackRequest), and a
+     safety timer clears anything that slips through, so the bar can never
+     get stuck on screen. */
   var progress = $("#progress");
   var progressTimer = null;
+  var progressSafety = null;
   var inFlight = 0;
+  var MAX_WAIT_MS = 20000;  // a little over the htmx / api timeouts
+  function progressShow() {
+    if (!progress) return;
+    progress.classList.remove("is-done");
+    progress.classList.add("is-active");
+    doc.documentElement.classList.add("is-busy");
+  }
+  function progressHide() {
+    clearTimeout(progressTimer);
+    clearTimeout(progressSafety);
+    doc.documentElement.classList.remove("is-busy");
+    if (progress && progress.classList.contains("is-active")) {
+      progress.classList.remove("is-active");
+      progress.classList.add("is-done");
+    }
+  }
   function progressStart() {
     inFlight++;
     if (inFlight === 1) {
       clearTimeout(progressTimer);
-      progressTimer = setTimeout(function () {
-        if (!progress) return;
-        progress.classList.remove("is-done");
-        progress.classList.add("is-active");
-      }, 150);  // only for requests over 150 ms
+      progressTimer = setTimeout(progressShow, 80);  // skip the flash on instant responses
     }
+    clearTimeout(progressSafety);
+    progressSafety = setTimeout(function () { inFlight = 0; progressHide(); }, MAX_WAIT_MS);
   }
   function progressEnd() {
     inFlight = Math.max(0, inFlight - 1);
-    if (inFlight === 0) {
-      clearTimeout(progressTimer);
-      if (progress && progress.classList.contains("is-active")) {
-        progress.classList.remove("is-active");
-        progress.classList.add("is-done");
-      }
-    }
+    if (inFlight === 0) progressHide();
   }
+  /* Start the bar and mark the clicked control busy; returns a function that
+     undoes both exactly once. */
+  function trackRequest(busyEl) {
+    var finished = false;
+    if (busyEl) { busyEl.classList.add("is-loading"); busyEl.setAttribute("aria-busy", "true"); }
+    progressStart();
+    var safety = setTimeout(finish, MAX_WAIT_MS);
+    function finish() {
+      if (finished) return;
+      finished = true;
+      clearTimeout(safety);
+      if (busyEl) { busyEl.classList.remove("is-loading"); busyEl.removeAttribute("aria-busy"); }
+      progressEnd();
+    }
+    return finish;
+  }
+  // The control the user actually clicked (button, link, menu item), if any.
+  function clickedControl(elt, event) {
+    var el = (event && event.submitter) || elt;
+    if (el && el.tagName === "FORM") {
+      if (!event || event.type !== "submit") return null;  // e.g. filters applied on change
+      el = el.querySelector("button[type=submit], button:not([type])");
+    }
+    return el && el.matches && el.matches("button, a, .btn, .menu-item, [role=button]") ? el : null;
+  }
+  // Requests made through window.api (fetch) report in here too.
+  doc.addEventListener("portal:request", function (e) {
+    var done = trackRequest(e.detail && e.detail.elt);
+    if (e.detail) e.detail.done = done;
+  });
+  // Ordinary (non-htmx) form posts and the back/forward cache.
+  doc.addEventListener("submit", function (e) {
+    if (e.defaultPrevented || e.target.hasAttribute("hx-get") || e.target.hasAttribute("hx-post")) return;
+    if (e.target.getAttribute("target") === "_blank") return;
+    trackRequest(clickedControl(e.target, e));
+  });
+  window.addEventListener("pageshow", function () {
+    inFlight = 0;
+    progressHide();
+    $$(".is-loading[aria-busy='true']").forEach(function (el) { el.classList.remove("is-loading"); el.removeAttribute("aria-busy"); });
+  });
   /* View Transitions ONLY for page navigation (#main) and never while a dialog
      or the drawer is open: the transition snapshot is painted above the top
      layer, which made the dimmed backdrop cover open dialogs. */
@@ -286,10 +340,19 @@
       requestCloseDrawer().then(function (closed) { if (closed) e.detail.elt.click(); });
       return;
     }
-    progressStart();
+    // Hover preloads are silent background fetches: the preload extension
+    // cancels this request and sends its own, so no "afterRequest" ever
+    // follows. Counting them is what left the bar stuck on screen.
+    var headers = (e.detail.requestConfig && e.detail.requestConfig.headers) || {};
+    if (headers["HX-Preloaded"] === "true") return;
+    var xhr = e.detail.xhr;
+    var done = trackRequest(clickedControl(e.detail.elt, e.detail.requestConfig && e.detail.requestConfig.triggeringEvent));
+    // loadend fires on success, error, abort and timeout, even when the
+    // element that sent the request was swapped out of the page meanwhile.
+    if (xhr) xhr.addEventListener("loadend", done);
+    else doc.addEventListener("htmx:afterRequest", done, { once: true });
   });
   doc.addEventListener("htmx:afterRequest", function () {
-    progressEnd();
     doc.dispatchEvent(new CustomEvent("portal:server-contact"));
   });
   doc.addEventListener("htmx:responseError", function (e) {
@@ -399,7 +462,14 @@
       btn.setAttribute("aria-expanded", String(open));
       if (menu) {
         menu.hidden = !open;
-        if (open) { var first = menu.querySelector("a, button, input"); if (first) first.focus(); }
+        if (open) {
+          // Fit the menu into the space left below its button; it scrolls inside if longer.
+          var spaceBelow = window.innerHeight - btn.getBoundingClientRect().bottom - 16;
+          menu.style.maxHeight = Math.max(240, Math.min(560, spaceBelow)) + "px";
+          if (spaceBelow < 240) menu.scrollIntoView({ block: "nearest" });
+          var first = menu.querySelector("a, button, input");
+          if (first) first.focus({ preventScroll: true });
+        }
       }
       return;
     }
@@ -549,7 +619,7 @@
     }, 1000);
     var stay = $("#idle-stay", idleDialog);
     if (stay) stay.addEventListener("click", function () {
-      window.api.post("/session/keepalive/", {}).catch(function () { /* sign-in handler covers it */ });
+      window.api.post("/session/keepalive/", {}, { background: true }).catch(function () { /* sign-in handler covers it */ });
     });
   }
   portal.signedOut = function (redirect) {
@@ -592,7 +662,7 @@
      ====================================================================== */
   function savePref(data) {
     if (!window.api) return;
-    window.api.post("/preferences/", data).catch(function () { /* not critical */ });
+    window.api.post("/preferences/", data, { background: true }).catch(function () { /* not critical */ });
   }
   portal.savePref = savePref;
   doc.addEventListener("click", function (e) {
