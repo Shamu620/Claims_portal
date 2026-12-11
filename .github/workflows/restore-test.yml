@@ -1,0 +1,55 @@
+name: Weekly backup restore test
+
+# Proves the production backup can actually be restored: dump production,
+# restore into the staging database, then run Django's checks and sanity queries.
+on:
+  schedule:
+    - cron: "0 3 * * 0"   # Sundays 03:00 UTC
+  workflow_dispatch:
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL_READONLY }}
+      STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.14", cache: pip }
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Dump production (read-only user)
+        run: |
+          test -n "$PROD_DATABASE_URL" -a -n "$STAGING_DATABASE_URL" || { echo "Database secrets are not set"; exit 1; }
+          pg_dump --format=custom --no-owner --no-privileges --dbname="$PROD_DATABASE_URL" --file=prod.dump
+          ls -lh prod.dump
+      - name: Restore into staging
+        run: pg_restore --clean --if-exists --no-owner --no-privileges --dbname="$STAGING_DATABASE_URL" prod.dump
+      - name: Django checks against the restored database
+        run: |
+          pip install -r requirements.txt
+          python - <<'PY'
+          import os, urllib.parse
+          u = urllib.parse.urlparse(os.environ["STAGING_DATABASE_URL"])
+          with open(os.environ["GITHUB_ENV"], "a") as f:
+              f.write(f"DB_HOST={u.hostname}\nDB_PORT={u.port or 5432}\nDB_NAME={u.path.lstrip('/')}\n"
+                      f"DB_USER={u.username}\nDB_PASSWORD={urllib.parse.unquote(u.password or '')}\n")
+          PY
+      - name: Sanity queries
+        working-directory: EBIL_CLAIMS
+        env: { SECRET_KEY: restore-test-only, DEBUG: "False", ALLOWED_HOSTS: localhost }
+        run: |
+          python manage.py check
+          python manage.py migrate --check
+          python manage.py shell -c "
+          from claim_handling.models import Claim
+          from django.contrib.auth.models import User
+          n = Claim.all_objects.count(); u = User.objects.count()
+          print(f'claims={n} users={u}')
+          assert n > 0 and u > 0, 'restored database looks empty'
+          "
+      - name: Remove the dump
+        if: always()
+        run: rm -f prod.dump

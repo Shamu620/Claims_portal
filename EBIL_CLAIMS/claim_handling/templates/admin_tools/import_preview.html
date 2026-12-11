@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Import preview{% endblock %}
+{% block head %}{% endblock %}
+{% block page_header %}
+<div class="page-header"><div class="titles">
+  <ol class="breadcrumbs"><li>Administration</li><li><a href="{% url 'claims_import' %}">Excel import</a></li><li aria-current="page">Preview</li></ol>
+  <h1>{{ batch.file_name }}</h1>
+  <p class="subtitle">Uploaded <time datetime="{{ batch.created_at|isodate }}" data-relative>{{ batch.created_at|date:"d M Y H:i" }}</time></p>
+</div></div>
+{% endblock %}
+{% block content %}
+<ol class="steps" aria-label="Import steps">
+  <li class="done"><span class="n">{% icon "check" "icon-sm" %}</span> Upload</li>
+  <li {% if batch.state == 'preview' %}aria-current="step"{% else %}class="done"{% endif %}><span class="n">2</span> Check</li>
+  <li {% if batch.state == 'done' %}class="done" aria-current="step"{% endif %}><span class="n">3</span> Confirm</li>
+</ol>
+
+<div class="import-summary">
+  <span class="badge badge-success">{{ batch.valid_count|num }} ready</span>
+  {% if batch.error_count %}<span class="badge badge-danger">{{ batch.error_count|num }} with errors</span>{% endif %}
+  <span class="badge badge-{% if batch.state == 'done' %}success{% elif batch.state == 'discarded' %}neutral{% else %}warning{% endif %}">{{ batch.get_state_display }}</span>
+  {% if batch.error_count %}
+    {% if only_errors %}<a class="small" href="{% url 'import_preview' batch.pk %}">Show all rows</a>
+    {% else %}<a class="small" href="{% url 'import_preview' batch.pk %}?errors=1">Show only rows with errors</a>{% endif %}
+  {% endif %}
+  <span class="grow"></span>
+  {% if batch.state == 'preview' %}
+    <form method="post" action="{% url 'import_preview' batch.pk %}" hx-boost="false" data-once class="row">
+      {% csrf_token %}
+      <button type="submit" name="action" value="discard" class="btn btn-secondary">Discard</button>
+      <button type="submit" name="action" value="confirm" class="btn btn-primary" {% if batch.error_count %}disabled aria-disabled="true" title="Fix the rows with errors first"{% endif %} data-requires-online>
+        {% icon "check" "icon-sm" %} Import {{ batch.valid_count|num }} claim{{ batch.valid_count|pluralize }}</button>
+    </form>
+  {% endif %}
+</div>
+
+{% if batch.error_count and batch.state == 'preview' %}
+  <div class="alert alert-warning mb-4" role="status">{% icon "alert-triangle" %}
+    <div class="alert-body">Fix the highlighted rows in your spreadsheet and upload it again. Rows are only imported when every row is valid, so the file is never half-imported.</div></div>
+{% endif %}
+
+<div class="table-card"><div class="table-scroll"><table class="data-table">
+  <thead><tr><th scope="col" class="right">Row</th><th scope="col">Insured</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Problems</th></tr></thead>
+  <tbody>{% for r in rows %}
+    <tr class="{% if r.errors %}has-errors{% endif %}">
+      <td class="num">{{ r.row }}</td>
+      <th scope="row">{{ r.insured|default:"–" }}</th>
+      <td>{{ r.category|cat_label }}</td>
+      <td>{{ r.status|default:"–" }}</td>
+      <td>{% if r.errors %}<ul class="row-errors">{% for e in r.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% else %}<span class="badge badge-success badge-plain">OK</span>{% endif %}</td>
+    </tr>
+  {% endfor %}</tbody>
+</table></div></div>
+{% endblock %}

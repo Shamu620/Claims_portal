@@ -1,0 +1,155 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.14"
+  NODE_VERSION: "22"
+
+jobs:
+  lint:
+    name: Lint, types and templates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip }
+      - run: pip install -r requirements-dev.txt
+      - name: ruff (lint)
+        run: ruff check EBIL_CLAIMS e2e
+      - name: mypy (django-stubs)
+        working-directory: EBIL_CLAIMS
+        env: { SECRET_KEY: ci-only-not-secret, DEBUG: "True" }
+        run: mypy --config-file ../pyproject.toml core claim_handling user_accounts
+      - name: djlint (templates)
+        run: djlint EBIL_CLAIMS --lint --configuration .djlintrc
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+        working-directory: frontend
+      - name: eslint + stylelint (no hex colours outside tokens.css)
+        run: npm run lint
+        working-directory: frontend
+      - name: Build minified assets (same step as the Docker image)
+        run: node build.mjs dist
+        working-directory: frontend
+
+  test:
+    name: Tests on PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_DB: ebil, POSTGRES_USER: ebil, POSTGRES_PASSWORD: ebil }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ebil" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SECRET_KEY: ci-only-not-secret
+      DEBUG: "False"
+      USE_LOCAL_DB: "True"
+      LOCAL_DB_NAME: ebil
+      LOCAL_DB_USER: ebil
+      LOCAL_DB_PASSWORD: ebil
+      LOCAL_DB_HOST: localhost
+      TEST_DB: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip }
+      - run: pip install -r requirements-dev.txt
+      - name: Migrations are complete
+        working-directory: EBIL_CLAIMS
+        run: python manage.py makemigrations --check --dry-run
+      - name: Migrations apply cleanly
+        working-directory: EBIL_CLAIMS
+        run: python manage.py migrate --noinput
+      - name: Unit and API tests (real Postgres) with coverage
+        working-directory: EBIL_CLAIMS
+        run: |
+          coverage run --rcfile=../pyproject.toml manage.py test --settings=EBIL_CLAIMS.test_settings
+          coverage report --rcfile=../pyproject.toml
+          coverage report --rcfile=../pyproject.toml --fail-under=85 \
+            --include="claim_handling/services.py,claim_handling/views/*.py,core/views.py"
+      - name: Deployment checks
+        working-directory: EBIL_CLAIMS
+        env:
+          SECRET_KEY: ${{ github.run_id }}-ci-deploy-check-key-that-is-long-enough-to-pass-W009-0123456789
+          ALLOWED_HOSTS: claims.example.com
+          CSRF_TRUSTED_ORIGINS: https://claims.example.com
+          SECURE_HSTS_INCLUDE_SUBDOMAINS: "True"
+          SECURE_HSTS_PRELOAD: "True"
+        run: python manage.py check --deploy --fail-level WARNING
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - run: pip install pip-audit
+      - run: pip-audit -r requirements.txt --strict
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}" }
+      - run: npm audit --audit-level=high
+        working-directory: frontend
+
+  e2e:
+    name: End-to-end (Playwright + axe) and Lighthouse
+    runs-on: ubuntu-latest
+    needs: [test]
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_DB: ebil, POSTGRES_USER: ebil, POSTGRES_PASSWORD: ebil }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ebil" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SECRET_KEY: ci-only-not-secret
+      DEBUG: "False"
+      ALLOWED_HOSTS: 127.0.0.1,localhost
+      SECURE_SSL_REDIRECT: "False"
+      USE_LOCAL_DB: "True"
+      LOCAL_DB_NAME: ebil
+      LOCAL_DB_USER: ebil
+      LOCAL_DB_PASSWORD: ebil
+      LOCAL_DB_HOST: localhost
+      E2E_SEED_ALLOWED: "1"
+      # Chromium accepts Secure cookies on http://localhost, so production cookie settings stay on.
+      E2E_BASE_URL: http://localhost:8000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip }
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: pip install -r requirements-dev.txt
+      - run: npm ci && node build.mjs dist
+        working-directory: frontend
+      - run: python -m playwright install --with-deps chromium
+      - name: Prepare and start the server
+        working-directory: EBIL_CLAIMS
+        run: |
+          python manage.py migrate --noinput
+          python manage.py createcachetable
+          python manage.py collectstatic --noinput
+          python manage.py seed_e2e
+          gunicorn EBIL_CLAIMS.wsgi:application --config ../gunicorn.conf.py --workers 2 --daemon
+          for i in $(seq 1 30); do curl -fs http://localhost:8000/healthz && break; sleep 1; done
+      - name: Playwright journeys + axe accessibility
+        run: pytest e2e --browser chromium --tracing retain-on-failure --output e2e/.artifacts
+      - name: Lighthouse CI (performance budget)
+        working-directory: frontend
+        env: { E2E_USER: e2e-admin }
+        run: npx lhci autorun --config=../lighthouserc.json
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: e2e-artifacts, path: e2e/.artifacts }

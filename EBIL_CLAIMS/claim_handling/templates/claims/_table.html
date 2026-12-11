@@ -1,0 +1,141 @@
+{% load portal %}{% spaceless %}
+<section id="table-region" class="table-region" aria-label="Claims"
+         hx-get="{{ list_url }}?{{ request.GET.urlencode }}" hx-trigger="claims:refresh from:body"
+         hx-target="#table-region" hx-select="#table-region" hx-swap="outerHTML">
+  {% if chips %}
+  <div class="chips" aria-label="Active filters">
+    {% for chip in chips %}
+      <span class="chip"><span class="k">{{ chip.label }}:</span> {{ chip.value }}
+        <a href="{{ list_url }}{{ chip.remove_qs }}"
+           hx-get="{{ list_url }}{{ chip.remove_qs }}" hx-push-url="true"
+           hx-target="#main" hx-select="#main" hx-swap="outerHTML" aria-label="Remove filter {{ chip.label }}">{% icon "x" "icon-sm" %}</a></span>
+    {% endfor %}
+    <a class="chip-clear" href="{{ list_url }}" hx-get="{{ list_url }}" hx-push-url="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML">Clear all</a>
+  </div>
+  {% endif %}
+
+  <form id="bulk-form" method="post" action="{% url 'claims_bulk' %}" hx-boost="false">
+  {% csrf_token %}
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="data-table" id="claims-table" aria-rowcount="{{ page.total }}">
+        <thead>
+          <tr>
+            {% if can_bulk %}<th class="col-check no-row-click" scope="col"><input type="checkbox" id="select-all" aria-label="Select all claims on this page"></th>{% endif %}
+            {% for link in sort_links %}
+              <th scope="col" class="{% if link.col.align == 'right' %}right{% endif %}{% if link.col.key == 'name_of_insured' %} sticky-col{% endif %}"
+                  {% if link.aria %}aria-sort="{{ link.aria }}"{% endif %}>
+                {% if link.sort %}
+                  <a href="{{ list_url }}{% querystring sort=link.sort after=None before=None offset=None %}"
+                     hx-get="{{ list_url }}{% querystring sort=link.sort after=None before=None offset=None %}" hx-push-url="true"
+                     hx-target="#table-region" hx-select="#table-region" hx-swap="outerHTML">{{ link.col.label }}
+                    {% if link.aria == 'ascending' %}{% icon "arrow-up" "icon-sm" %}{% elif link.aria == 'descending' %}{% icon "arrow-down" "icon-sm" %}{% endif %}</a>
+                {% else %}{{ link.col.label }}{% endif %}
+              </th>
+            {% endfor %}
+            <th scope="col" class="col-actions"><span class="sr-only">Actions</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in page.rows %}
+          <tr data-id="{{ row.id }}">
+            {% if can_bulk %}<td class="col-check no-row-click"><input type="checkbox" name="ids" value="{{ row.id }}" form="bulk-form" aria-label="Select claim {{ row.id }}"></td>{% endif %}
+            {% for col in column_objs %}
+              {% with value=row|get_item:col.source %}
+              {% if col.key == 'name_of_insured' %}
+                <th scope="row" class="sticky-col insured"><a href="/Home/claim/{{ row.id }}/" class="row-link" title="{{ value }}">{{ value }}</a></th>
+              {% elif col.kind == 'days' %}
+                <td class="right">{% days_pill value row.status %}</td>
+              {% elif col.kind == 'date' %}
+                <td class="num">{{ value|date:"d M Y"|default:"–" }}</td>
+              {% elif col.kind == 'money' %}
+                <td class="num">{{ value|money|default:"–" }}</td>
+              {% elif col.kind == 'number' %}
+                <td class="num">{{ value }}</td>
+              {% elif col.kind == 'bool' %}
+                <td>{% if value %}<span class="badge badge-success badge-plain">Yes</span>{% else %}<span class="badge badge-neutral badge-plain">No</span>{% endif %}</td>
+              {% elif col.kind == 'badge-sub' %}
+                <td><span class="badge badge-{{ value|sub_status_tone }}">{{ value|default:"–" }}</span></td>
+              {% elif col.kind == 'badge-status' %}
+                <td><span class="badge badge-{{ value|status_tone }}">{{ value }}</span></td>
+              {% elif col.kind == 'badge-cat' %}
+                <td><span class="badge badge-cat-{{ value|cat_slug }} badge-plain">{{ value|cat_label }}</span></td>
+              {% else %}
+                <td class="truncate" title="{{ value|default_if_none:'' }}">{{ value|default_if_none:"–" }}</td>
+              {% endif %}
+              {% endwith %}
+            {% endfor %}
+            <td class="col-actions no-row-click"><button type="button" class="icon-btn icon-btn-sm" data-row-menu aria-haspopup="menu" aria-label="Actions for claim {{ row.id }}">{% icon "more" "icon-sm" %}</button></td>
+          </tr>
+          {% empty %}
+          <tr class="empty-row"><td colspan="{{ columns|length|add:2 }}">
+            <div class="empty">
+              <svg class="empty-art" viewBox="0 0 120 88" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="14" y="10" width="72" height="60" rx="6"/><path d="M26 28h48M26 40h36M26 52h24"/><circle cx="88" cy="62" r="14"/><path d="M98 72l10 10"/></svg>
+              <h3>No claims match these filters</h3>
+              <p>Try removing a filter or searching for a different name, registration number or claim ID.</p>
+              {% if chips %}<a class="btn btn-secondary" href="{{ list_url }}" hx-get="{{ list_url }}" hx-push-url="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML">Clear filters</a>{% endif %}
+            </div>
+          </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-footer">
+      <span aria-live="polite">
+        {% if page.total %}Showing <strong class="num">{{ page.start|num }}–{{ page.end|num }}</strong> of <strong class="num">{% if page.total_is_estimate %}about {% endif %}{{ page.total|num }}</strong>{% else %}No results{% endif %}
+      </span>
+      <label class="row xs">Rows per page
+        <select class="select" name="page_size" form="filters" aria-label="Rows per page">
+          {% for size in page_sizes %}<option value="{{ size }}" {% if size == params.page_size %}selected{% endif %}>{{ size }}</option>{% endfor %}
+        </select>
+      </label>
+      <nav class="pager" aria-label="Pagination">
+        {% if pager.has_prev %}
+          <a class="btn btn-sm btn-secondary" href="{{ list_url }}{% querystring after=None before=None offset=None %}"
+             hx-get="{{ list_url }}{% querystring after=None before=None offset=None %}" hx-push-url="true" hx-target="#table-region" hx-select="#table-region" hx-swap="outerHTML">First</a>
+          <a class="btn btn-sm btn-secondary" rel="prev" href="{{ list_url }}{% querystring after=None before=pager.prev_before offset=pager.prev_offset %}"
+             hx-get="{{ list_url }}{% querystring after=None before=pager.prev_before offset=pager.prev_offset %}" hx-push-url="true" hx-target="#table-region" hx-select="#table-region" hx-swap="outerHTML">{% icon "chevron-left" "icon-sm" %} Previous</a>
+        {% else %}
+          <span class="btn btn-sm btn-secondary" aria-disabled="true">{% icon "chevron-left" "icon-sm" %} Previous</span>
+        {% endif %}
+        {% if pager.has_next %}
+          <a class="btn btn-sm btn-secondary" rel="next" href="{{ list_url }}{% querystring before=None after=pager.next_after offset=pager.next_offset %}"
+             hx-get="{{ list_url }}{% querystring before=None after=pager.next_after offset=pager.next_offset %}" hx-push-url="true" hx-target="#table-region" hx-select="#table-region" hx-swap="outerHTML">Next {% icon "chevron-right" "icon-sm" %}</a>
+        {% else %}
+          <span class="btn btn-sm btn-secondary" aria-disabled="true">Next {% icon "chevron-right" "icon-sm" %}</span>
+        {% endif %}
+      </nav>
+    </div>
+  </div>
+
+  {% if can_bulk %}
+  <div class="bulk-bar" id="bulk-bar" hidden>
+    <strong><span id="bulk-count">0</span> selected</strong>
+    <label class="sr-only" for="bulk-action">Bulk action</label>
+    <select class="select" id="bulk-action" name="action">
+      <option value="assign">Assign handler</option>
+      <option value="sub_status">Change sub-status</option>
+      <option value="export">Export selected</option>
+    </select>
+    <label class="sr-only" for="bulk-handler">Handler</label>
+    <select class="select" id="bulk-handler" data-bulk-for="assign">
+      {% for name in options.handlers %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+    </select>
+    <label class="sr-only" for="bulk-sub">Sub-status</label>
+    <select class="select" id="bulk-sub" data-bulk-for="sub_status" hidden>
+      {% for name in options.sub_statuses %}<option value="{{ name }}">{{ name }}</option>{% endfor %}
+    </select>
+    <input type="hidden" name="value" id="bulk-value">
+    <button type="submit" class="btn btn-sm btn-primary" id="bulk-apply" data-requires-online>Apply</button>
+    <button type="button" class="btn btn-sm btn-ghost" id="bulk-clear">Clear selection</button>
+  </div>
+  {% endif %}
+  </form>
+  {# One shared row menu, positioned next to the clicked row (keeps the page light). #}
+  <div class="menu row-menu" id="row-menu" role="menu" hidden>
+    <button type="button" class="menu-item" data-row-action="copy">{% icon "copy" %} Copy claim ID</button>
+    <a class="menu-item" data-row-action="tab" href="#" target="_blank" rel="noopener">{% icon "external" %} Open in new tab</a>
+    <button type="button" class="menu-item" data-row-action="history">{% icon "history" %} View history</button>
+  </div>
+</section>
+{% endspaceless %}

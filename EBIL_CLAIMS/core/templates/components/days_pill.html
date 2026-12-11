@@ -1,0 +1,1 @@
+{% load portal %}{% if status == 'Pending' and days is not None and days != '' %}<span class="days {{ days|days_class }}" title="{{ days }} day{{ days|pluralize }} pending">{{ days }}</span>{% else %}<span class="days days-closed">—</span>{% endif %}

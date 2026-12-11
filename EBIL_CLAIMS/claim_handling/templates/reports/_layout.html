@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block page_id %}reports{% endblock %}
+{% block head %}
+  {% block report_head %}{% endblock %}
+{% endblock %}
+
+{% block page_header %}
+<div class="page-header">
+  <div class="titles">
+    <ol class="breadcrumbs"><li>Reports &amp; analysis</li></ol>
+    <h1>Reports &amp; analysis</h1>
+    <p class="subtitle">{{ filters.label }}{% if filters.category %} · {{ filters.category|cat_label }}{% endif %}{% if filters.branch %} · {{ filters.branch }}{% endif %}{% if filters.underwriter %} · {{ filters.underwriter }}{% endif %}</p>
+  </div>
+  <div class="actions">{% block report_actions %}{% endblock %}</div>
+</div>
+{% endblock %}
+
+{% block content %}
+<nav class="tabs" aria-label="Reports" hx-boost="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML" preload="mouseover">
+  {% for name, label in tabs %}
+    <a class="tab" href="{% url name %}?{{ request.GET.urlencode }}" {% if name == tab %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+
+{# Filters on every tab: date range, category, branch, underwriter. Kept in the URL. #}
+<form class="toolbar report-filters" method="get" action="{{ request.path }}" aria-label="Report filters"
+      hx-get="{{ request.path }}" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-push-url="true"
+      hx-trigger="change, submit" hx-sync="this:replace">
+  <label class="sr-only" for="r-range">Date range</label>
+  <select class="select" id="r-range" name="range">
+    {% for value, label in presets %}<option value="{{ value }}" {% if filters.preset == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  {% if filters.preset == 'custom' %}
+    <label class="sr-only" for="r-from">From</label><input class="input" type="date" id="r-from" name="from" value="{{ filters.start|isodate }}">
+    <span class="muted small">to</span>
+    <label class="sr-only" for="r-to">To</label><input class="input" type="date" id="r-to" name="to" value="{{ filters.end|isodate }}">
+  {% endif %}
+  <label class="sr-only" for="r-cat">Category</label>
+  <select class="select" id="r-cat" name="category"><option value="">All categories</option>
+    {% for value, label in options.categories %}<option value="{{ value }}" {% if filters.category == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <label class="sr-only" for="r-branch">Branch</label>
+  <select class="select" id="r-branch" name="branch"><option value="">All branches</option>
+    {% for name in options.branches %}<option value="{{ name }}" {% if filters.branch == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <label class="sr-only" for="r-uw">Underwriter</label>
+  <select class="select" id="r-uw" name="underwriter"><option value="">All underwriters</option>
+    {% for name in options.underwriters %}<option value="{{ name }}" {% if filters.underwriter == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  {% block extra_filters %}{% endblock %}
+  <noscript><button class="btn btn-primary" type="submit">Apply</button></noscript>
+  {% if request.GET %}<a class="btn btn-ghost" href="{{ request.path }}" hx-boost="true">Reset</a>{% endif %}
+</form>
+
+{% block report %}{% endblock %}
+{% endblock %}

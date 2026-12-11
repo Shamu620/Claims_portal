@@ -1,0 +1,15 @@
+{% extends "auth_base.html" %}
+{% load portal %}
+{% block title %}Bad request{% endblock %}
+{% block card %}
+<div class="auth-icon warning">{% icon "alert-triangle" %}</div>
+<div class="error-code" aria-hidden="true">400</div>
+<h1>Bad request</h1>
+<p class="lead">We couldn't understand that request. It may have been incomplete or the link may be broken.</p>
+<p class="small muted mt-2">Go back and try again. If you followed a link, it may be out of date.</p>
+<div class="auth-actions">
+  <a class="btn btn-primary" href="/Home/">{% icon "dashboard" "icon-sm" %} Go to the dashboard</a>
+  <a class="btn btn-secondary" href="/login/">Sign in</a>
+</div>
+{% if request_id %}<div class="request-id">Reference for support: <code>{{ request_id }}</code></div>{% endif %}
+{% endblock %}

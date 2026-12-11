@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ config.title }} claims{% endblock %}
+{% block page_id %}claims-{{ config.slug }}{% endblock %}
+
+{% block page_header %}
+<div class="page-header">
+  <div class="titles">
+    <ol class="breadcrumbs"><li><a href="{% url 'claims_list' 'all' %}">Claims</a></li><li aria-current="page">{{ config.title }}</li></ol>
+    <h1>{% if params.status == 'Closed' %}Closed{% elif params.status == 'all' %}All{% else %}Pending{% endif %} {{ config.title|lower }}{% if config.slug != 'all' %} claims{% endif %}</h1>
+    <p class="subtitle">Click a row to open the claim. Filters are kept in the address bar, so you can bookmark or share this view.</p>
+  </div>
+  <div class="actions">
+    {% if can_export %}
+      <a class="btn btn-secondary" href="{% url 'claims_export' %}?list={{ config.slug }}&{{ request.GET.urlencode }}"
+         hx-boost="false" data-export="{% url 'claims_export' %}" data-export-list="{{ config.slug }}">{% icon "download" %} Export XLSX</a>
+    {% endif %}
+    {% if can_create %}
+      <a class="btn btn-primary" href="{% url 'claim_new' %}{% if config.category %}?category={{ config.category }}{% endif %}"
+         hx-get="{% url 'claim_new' %}{% if config.category %}?category={{ config.category }}{% endif %}"
+         hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML" hx-push-url="false"
+         data-shortcut="new-claim">{% icon "plus" %} New claim</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block content %}
+{# ---- Category cards (clickable) ---- #}
+<nav class="kpi-grid category-cards mb-4" aria-label="Claim categories" hx-boost="true" preload="mouseover">
+  <a class="kpi kpi-cat {% if config.slug == 'all' %}is-active{% endif %}" data-cat="all" href="{% url 'claims_list' 'all' %}">
+    <span class="kpi-top"><span class="kpi-icon">{% icon "layers" %}</span>All pending</span>
+    <span class="kpi-value" data-count-to="{{ counts.all }}">{{ counts.all|num }}</span>
+  </a>
+  <a class="kpi kpi-cat {% if config.slug == 'motor' %}is-active{% endif %}" data-cat="motor" href="{% url 'claims_list' 'motor' %}">
+    <span class="kpi-top"><span class="kpi-icon">{% icon "car" %}</span>Motor</span>
+    <span class="kpi-value" data-count-to="{{ counts.motor }}">{{ counts.motor|num }}</span>
+  </a>
+  <a class="kpi kpi-cat {% if config.slug == 'non-motor' %}is-active{% endif %}" data-cat="non-motor" href="{% url 'claims_list' 'non-motor' %}">
+    <span class="kpi-top"><span class="kpi-icon">{% icon "building" %}</span>Non-Motor</span>
+    <span class="kpi-value" data-count-to="{{ counts|get_item:'non-motor' }}">{{ counts|get_item:'non-motor'|num }}</span>
+  </a>
+  <a class="kpi kpi-cat {% if config.slug == 'credit-life' %}is-active{% endif %}" data-cat="credit-life" href="{% url 'claims_list' 'credit-life' %}">
+    <span class="kpi-top"><span class="kpi-icon">{% icon "shield" %}</span>Credit Life</span>
+    <span class="kpi-value" data-count-to="{{ counts|get_item:'credit-life' }}">{{ counts|get_item:'credit-life'|num }}</span>
+  </a>
+</nav>
+
+{# ---- Filters: changing any of them updates the table and the URL ---- #}
+<form class="toolbar" id="filters" method="get" action="{{ list_url }}" role="search" aria-label="Filter claims"
+      hx-get="{{ list_url }}" hx-target="#table-region" hx-select="#table-region" hx-swap="outerHTML"
+      hx-push-url="true" hx-trigger="change, submit, input changed delay:350ms from:#q" hx-sync="this:replace">
+  <div class="search">
+    {% icon "search" %}
+    <label for="q" class="sr-only">Search in this list</label>
+    <input class="input" type="search" id="q" name="q" value="{{ params.q }}" placeholder="{% if config.search_reg %}Insured, reg. no. or claim ID{% else %}Insured or claim ID{% endif %}" autocomplete="off">
+  </div>
+  <label class="sr-only" for="f-status">Status</label>
+  <select class="select" id="f-status" name="status">
+    <option value="Pending" {% if params.status == 'Pending' %}selected{% endif %}>Pending</option>
+    <option value="Closed" {% if params.status == 'Closed' %}selected{% endif %}>Closed</option>
+    <option value="all" {% if params.status == 'all' %}selected{% endif %}>All statuses</option>
+  </select>
+  {% if not config.category %}
+  <label class="sr-only" for="f-category">Category</label>
+  <select class="select" id="f-category" name="category">
+    <option value="">All categories</option>
+    {% for value, label in options.categories %}<option value="{{ value }}" {% if params.category == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <label class="sr-only" for="f-handler">Handler</label>
+  <select class="select" id="f-handler" name="handler">
+    <option value="">All handlers</option>
+    {% for name in options.handlers %}<option value="{{ name }}" {% if params.handler == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <label class="sr-only" for="f-branch">Branch</label>
+  <select class="select" id="f-branch" name="branch">
+    <option value="">All branches</option>
+    {% for name in options.branches %}<option value="{{ name }}" {% if params.branch == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <label class="sr-only" for="f-sub">Sub-status</label>
+  <select class="select" id="f-sub" name="sub_status">
+    <option value="">All sub-statuses</option>
+    {% for name in options.sub_statuses %}<option value="{{ name }}" {% if params.sub_status == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <div class="menu-wrap">
+    <button type="button" class="btn btn-secondary" data-menu-toggle aria-controls="more-filters" aria-expanded="false">{% icon "sliders" %} More</button>
+    <div class="menu more-filters" id="more-filters" hidden data-align="left">
+      <div class="stack-sm">
+        <div class="field"><label for="f-uw">Underwriter</label>
+          <select class="select" id="f-uw" name="underwriter"><option value="">All underwriters</option>
+            {% for name in options.underwriters %}<option value="{{ name }}" {% if params.underwriter == name %}selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select></div>
+        <div class="field"><label for="f-age">Days pending</label>
+          <select class="select" id="f-age" name="age"><option value="">Any age</option>
+            <option value="ok" {% if params.age == 'ok' %}selected{% endif %}>0–10 days</option>
+            <option value="warn" {% if params.age == 'warn' %}selected{% endif %}>11–15 days</option>
+            <option value="over" {% if params.age == 'over' %}selected{% endif %}>Over 15 days</option>
+          </select></div>
+        <div class="grid-2">
+          <div class="field"><label for="f-from">Intimated from</label><input class="input" type="date" id="f-from" name="date_from" value="{{ params.date_from|isodate }}"></div>
+          <div class="field"><label for="f-to">to</label><input class="input" type="date" id="f-to" name="date_to" value="{{ params.date_to|isodate }}"></div>
+        </div>
+        {% if has_handler_profile %}
+        <label class="check"><input type="checkbox" name="mine" value="1" {% if params.mine %}checked{% endif %}> Only claims assigned to me</label>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <input type="hidden" name="sort" value="{{ params.sort }}">
+  <input type="hidden" name="page_size" value="{{ params.page_size }}">
+  <noscript><button class="btn btn-primary" type="submit">Apply</button></noscript>
+  <span class="grow"></span>
+  <div class="menu-wrap">
+    <button type="button" class="btn btn-ghost" data-menu-toggle aria-controls="view-menu" aria-expanded="false">{% icon "columns" %} View</button>
+    <div class="menu" id="view-menu" hidden>
+      <div class="menu-header"><div class="name">Columns</div><div class="xs muted">Remembered for this list</div></div>
+      <div id="column-chooser" data-list="{{ config.slug }}">
+        {% for col in all_columns %}
+          <label class="menu-check"><input type="checkbox" value="{{ col.key }}" {% if col.key in columns %}checked{% endif %} {% if col.key == 'name_of_insured' %}disabled{% endif %}> {{ col.label }}</label>
+        {% endfor %}
+      </div>
+      <div class="menu-sep"></div>
+      <div class="menu-header"><div class="name">Density</div></div>
+      <div class="row">
+        <button type="button" class="btn btn-sm btn-secondary" data-set-density="comfortable">Comfortable</button>
+        <button type="button" class="btn btn-sm btn-secondary" data-set-density="compact">Compact</button>
+      </div>
+      <div class="menu-sep"></div>
+      <button type="button" class="menu-item" data-save-view>{% icon "bookmark" %} Save this view…</button>
+    </div>
+  </div>
+</form>
+
+{% include "claims/_table.html" %}
+
+<div class="legend xs muted mt-2" aria-label="Days pending colours">
+  <span class="days days-ok">≤10</span> on track
+  <span class="days days-warn">11–15</span> needs attention
+  <span class="days days-over">&gt;15</span> overdue
+</div>
+
+<script type="application/json" id="list-meta">{"slug": "{{ config.slug|escapejs }}", "path": "{{ request.path|escapejs }}"}</script>
+{% endblock %}
+
+{% block drawer %}{% if claim %}{% include "claims/_drawer.html" %}{% else %}{{ block.super }}{% endif %}{% endblock %}

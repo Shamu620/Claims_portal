@@ -5,15 +5,14 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.utils import timezone
 
+from core.permissions import Role
+
 OTP_LIFETIME = timedelta(minutes=10)
 OTP_MAX_ATTEMPTS = 5
 
 
 class MoreUserDetails(models.Model):
-    ROLE_CHOICES = [
-        ('Admin', 'Admin'),
-        ('Sub-Admin', 'Sub-Admin'),
-    ]
+    ROLE_CHOICES = Role.choices
     details = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True, related_name='more_user_details')
     role = models.CharField(max_length=10, null=False, blank=False, choices=ROLE_CHOICES)
     # Unique in the database (not just in the serializer) so concurrent requests can't create duplicates.
@@ -22,6 +21,18 @@ class MoreUserDetails(models.Model):
     must_change_password = models.BooleanField(default=False)
     # When the temporary password stops working (None = no expiry).
     temporary_password_expires_at = models.DateTimeField(null=True, blank=True)
+    # Default branch for new claims (smart default in the new-claim form).
+    branch = models.ForeignKey('claim_handling.Branch', null=True, blank=True, on_delete=models.SET_NULL,
+                               related_name='+')
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    # Soft delete: the account is hidden and disabled, never removed.
+    deleted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name_plural = 'more user details'
+        constraints = [
+            models.CheckConstraint(condition=models.Q(role__in=Role.values), name='user_role_valid'),
+        ]
 
     def __str__(self):
         return f"{self.details.username} ({self.role})"

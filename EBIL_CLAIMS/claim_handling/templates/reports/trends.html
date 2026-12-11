@@ -1,0 +1,12 @@
+{% extends "reports/_layout.html" %}
+{% load static portal %}
+{% block title %}Trends{% endblock %}
+{% block report %}
+<div class="chart-grid" id="trends" data-chart-src="{% static 'core/vendor/chart.min.js' %}">
+  {% include "reports/_chart_card.html" with id="chart-lodged-closed" title="Lodged vs closed" data_key="lodged-closed" summary=summaries.lodged_closed %}
+  {% include "reports/_chart_card.html" with id="chart-settlement" title="Settlement ratio" data_key="settlement" summary=summaries.settlement %}
+  {% include "reports/_chart_card.html" with id="chart-tat" title="Average DV turnaround" data_key="tat" summary=summaries.tat %}
+  {% include "reports/_chart_card.html" with id="chart-per-uw" title="Settlement ratio by underwriter" data_key="per-underwriter" summary=summaries.per_uw %}
+</div>
+<script type="application/json" id="trends-data">{{ charts|to_json }}</script>
+{% endblock %}

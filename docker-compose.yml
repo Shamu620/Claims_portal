@@ -1,0 +1,68 @@
+# Local / staging stack: web + background worker + scheduler + Redis + Postgres.
+#   cp EBIL_CLAIMS/.env.example .env.compose   (fill in SECRET_KEY etc.)
+#   docker compose up --build
+x-app: &app
+  build: .
+  env_file: .env.compose
+  environment:
+    USE_LOCAL_DB: "True"
+    LOCAL_DB_HOST: db
+    LOCAL_DB_NAME: ebil
+    LOCAL_DB_USER: ebil
+    LOCAL_DB_PASSWORD: ${POSTGRES_PASSWORD:-ebil-local-only}
+    REDIS_URL: redis://redis:6379/0
+    TASKS_BACKEND: database
+    ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *app
+    environment:
+      USE_LOCAL_DB: "True"
+      LOCAL_DB_HOST: db
+      LOCAL_DB_NAME: ebil
+      LOCAL_DB_USER: ebil
+      LOCAL_DB_PASSWORD: ${POSTGRES_PASSWORD:-ebil-local-only}
+      REDIS_URL: redis://redis:6379/0
+      TASKS_BACKEND: database
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+      RUN_MIGRATIONS: "1"
+    ports: ["8000:8000"]
+
+  worker:
+    <<: *app
+    command: ["python", "manage.py", "db_worker", "--queue-name", "default"]
+    healthcheck: { disable: true }
+
+  scheduler:
+    <<: *app
+    # Runs the due scheduled jobs every hour (each daily job runs once per day).
+    command: ["sh", "-c", "while true; do python manage.py run_scheduled_jobs; sleep 3600; done"]
+    healthcheck: { disable: true }
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    restart: unless-stopped
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ebil
+      POSTGRES_USER: ebil
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ebil-local-only}
+    # Slow-query logging: every statement over 500 ms is logged.
+    command: ["postgres", "-c", "log_min_duration_statement=500ms"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ebil -d ebil"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  pgdata:

@@ -1,0 +1,25 @@
+/* Print styles: the claim summary sheet, and any page printed from the app. */
+.print-sheet { max-width: 860px; margin: 0 auto; padding: var(--space-8); background: var(--surface); }
+.print-toolbar { display: flex; gap: var(--space-2); margin-bottom: var(--space-6); }
+.print-header { display: flex; justify-content: space-between; gap: var(--space-6); padding-bottom: var(--space-4); border-bottom: 2px solid var(--brand-navy-900); margin-bottom: var(--space-4); }
+.print-brand { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.08em; color: var(--brand-gold-700); font-weight: var(--weight-heading); }
+.print-header h1 { font-size: var(--text-2xl); margin: var(--space-1) 0; }
+.print-meta { text-align: right; color: var(--text-muted); }
+.print-section { padding: var(--space-4) 0; border-bottom: 1px solid var(--border); break-inside: avoid; }
+.print-section h2 { font-size: var(--text-sm); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: var(--space-3); }
+.print-table { width: 100%; font-size: var(--text-sm); }
+.print-table th, .print-table td { text-align: left; vertical-align: top; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
+.print-footer { margin-top: var(--space-6); }
+
+@media print {
+  @page { margin: 16mm; }
+  body { background: var(--white); color: var(--neutral-900); font-size: 11pt; }
+  .no-print, .print-toolbar, .topbar, .sidebar, .toasts, .progress, .offline-banner, .skip-link,
+  .table-footer, .bulk-bar, .toolbar, .chips, .page-header .actions, dialog { display: none !important; }
+  .shell { display: block; }
+  .main { padding: 0; }
+  .print-sheet { padding: 0; max-width: none; }
+  .table-scroll { max-height: none; overflow: visible; }
+  .card, .table-card, .kpi { box-shadow: none; }
+  a { color: inherit; text-decoration: none; }
+}

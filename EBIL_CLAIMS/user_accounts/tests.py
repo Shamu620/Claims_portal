@@ -73,9 +73,9 @@ class ForcedChangeMiddlewareTests(BaseTest):
     def test_cannot_skip_forced_change(self):  # H2
         user = make_user(must_change=True)
         self.client.force_login(user)
-        response = self.client.get(reverse('pending_claims_page'))
+        response = self.client.get(reverse('dashboard'))
         self.assertRedirects(response, reverse('first_time_password_change'))
-        response = self.client.post(reverse('api_pending_claims'))
+        response = self.client.get(reverse('claim_detail_api', args=[1]))
         self.assertEqual(response.status_code, 403)
 
 
@@ -101,19 +101,37 @@ class LoginTests(BaseTest):
         make_user(role='Admin')
         response = self.client.post(reverse('login_page'), {'user_input': 'ab1@example.com',
                                                             'password': 'Old-Passw0rd-xyz'})
-        self.assertRedirects(response, reverse('admin_directory_page'))
+        self.assertRedirects(response, reverse('dashboard'), fetch_redirect_response=False)
 
     def test_next_is_honoured(self):
         make_user()
-        url = reverse('login_page') + '?next=' + reverse('motor_claims_page')
+        target = reverse('claims_list', args=['motor'])
+        url = reverse('login_page') + '?next=' + target
         response = self.client.post(url, {'user_input': 'AB1', 'password': 'Old-Passw0rd-xyz'})
-        self.assertRedirects(response, reverse('motor_claims_page'))
+        self.assertRedirects(response, target, fetch_redirect_response=False)
 
     def test_open_redirect_blocked(self):
         make_user()
         url = reverse('login_page') + '?next=https://evil.example.com/'
         response = self.client.post(url, {'user_input': 'AB1', 'password': 'Old-Passw0rd-xyz'})
-        self.assertRedirects(response, reverse('pending_claims_page'))
+        self.assertRedirects(response, reverse('dashboard'), fetch_redirect_response=False)
+
+    def test_remember_me_controls_session_expiry(self):
+        make_user()
+        self.client.post(reverse('login_page'), {'user_input': 'AB1', 'password': 'Old-Passw0rd-xyz'})
+        self.assertTrue(self.client.session.get_expire_at_browser_close())
+        self.client.logout()
+        self.client.post(reverse('login_page'), {'user_input': 'AB1', 'password': 'Old-Passw0rd-xyz',
+                                                 'remember_me': 'on'})
+        self.assertFalse(self.client.session.get_expire_at_browser_close())
+
+    def test_idle_message_and_inline_errors(self):
+        response = self.client.get(reverse('login_page') + '?reason=idle')
+        self.assertContains(response, '30 minutes of inactivity')
+        make_user()
+        response = self.client.post(reverse('login_page'), {'user_input': 'AB1', 'password': 'wrong'}, follow=True)
+        self.assertContains(response, 'Invalid username or password.')
+        self.assertContains(response, 'value="AB1"')  # username kept, password never echoed
 
     def test_lockout_after_failures(self):
         make_user()
@@ -128,19 +146,19 @@ class LoginTests(BaseTest):
         self.assertEqual(response.status_code, 302)
         self.client.force_login(make_user())
         response = self.client.get(reverse('admin_directory_page'))
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 403)  # signed in but not an admin: the 403 page
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class OtpTests(BaseTest):
     def send(self, email):
-        with mock.patch('user_accounts.views.threading.Thread') as thread:
-            thread.side_effect = lambda target, daemon: mock.Mock(start=target)
-            return self.client.post(reverse('forgot_password_page'), data=json.dumps({'email': email}),
-                                    content_type='application/json')
+        # Tasks run immediately in tests (TASKS_BACKEND=immediate).
+        return self.client.post(reverse('forgot_password_page'), data=json.dumps({'email': email}),
+                                content_type='application/json')
 
     def confirm(self, email, code):
-        return self.client.post(reverse('api_confirm_otp'), data=json.dumps({'email': email, 'verification_code': code}),
+        body = json.dumps({'email': email, 'verification_code': code})
+        return self.client.post(reverse('api_confirm_otp'), data=body,
                                 content_type='application/json')
 
     def test_no_enumeration(self):  # H3
@@ -170,6 +188,23 @@ class OtpTests(BaseTest):
 
     def test_no_code_is_400_not_500(self):
         self.assertEqual(self.confirm('nobody@example.com', '123456').status_code, 400)
+
+    def test_mail_failure_keeps_old_password(self):
+        user = make_user()
+        self.send('ab1@example.com')
+        code = mail.outbox[0].body.split('(OTP) is ')[1][:6]
+        with mock.patch('user_accounts.tasks.send_mail', side_effect=OSError('smtp down')):
+            response = self.confirm('ab1@example.com', code)
+        self.assertEqual(response.status_code, 503)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password('Old-Passw0rd-xyz'))
+        self.assertFalse(user.more_user_details.must_change_password)
+
+    def test_task_arguments_hold_no_secrets(self):
+        user = make_user()
+        with mock.patch('user_accounts.views.tasks') as fake:
+            self.send('ab1@example.com')
+        fake.send_otp_email.enqueue.assert_called_once_with(user.pk)  # only the user ID, never the code
 
     def test_send_rate_limited(self):
         make_user()
@@ -240,6 +275,7 @@ class PageRenderTests(BaseTest):
         for name in ['login_page', 'forgot_password_page', 'admin_contacts_page']:
             self.assertEqual(self.client.get(reverse(name)).status_code, 200, name)
 
+    @override_settings(REQUIRE_ADMIN_2FA=False)
     def test_admin_pages(self):
         self.client.force_login(make_user('ADM', 'Admin', 'A9'))
         for name in ['user_management_page', 'admin_directory_page', 'change_password', 'password_change_done',
@@ -250,6 +286,23 @@ class PageRenderTests(BaseTest):
         self.client.force_login(make_user(must_change=True))
         self.assertEqual(self.client.get(reverse('first_time_password_change')).status_code, 200)
 
+    def test_password_pages_have_meter(self):
+        self.client.force_login(make_user())
+        response = self.client.get(reverse('change_password'))
+        self.assertContains(response, 'data-password-meter')
+        self.assertNotContains(response, 'fonts.googleapis.com')
+
+    def test_profile_page(self):
+        self.client.force_login(make_user())
+        self.assertEqual(self.client.get(reverse('profile')).status_code, 200)
+        response = self.client.post(reverse('preferences'), {'theme': 'dark', 'density': 'compact',
+                                                              'page_size': '100', 'digest': 'true'})
+        self.assertEqual(response.status_code, 302)
+        from core.models import UserPreference
+        data = UserPreference.objects.get().data
+        self.assertEqual((data['theme'], data['density'], data['page_size'], data['digest']),
+                         ('dark', 'compact', 100, True))
+
     @override_settings(DEBUG=False)
     def test_error_pages(self):
         response = self.client.get('/definitely-not-a-page/')
@@ -258,3 +311,38 @@ class PageRenderTests(BaseTest):
         from django.template.loader import render_to_string
         for name in ['400.html', '403.html', '500.html']:
             self.assertTrue(render_to_string(name))
+        self.assertIn('abc123', render_to_string('500.html', {'request_id': 'abc123'}))
+        self.assertIn('Custom reason', render_to_string('403.html', {'message': 'Custom reason'}))
+        self.assertTrue(response.has_header('X-Request-ID'))
+
+
+class TwoFactorTests(BaseTest):
+    @override_settings(REQUIRE_ADMIN_2FA=True)
+    def test_admin_must_set_up_and_verify(self):
+        from django_otp.oath import totp
+        from django_otp.plugins.otp_totp.models import TOTPDevice
+        admin = make_user('ADM', 'Admin', 'A9')
+        self.client.post(reverse('login_page'), {'user_input': 'ADM', 'password': 'Old-Passw0rd-xyz'})
+        response = self.client.get(reverse('dashboard'))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response['Location'].startswith(reverse('two_factor_setup')))
+        page = self.client.get(reverse('two_factor_setup'))
+        self.assertContains(page, 'data:image/svg+xml')
+        device = TOTPDevice.objects.get(user=admin)
+        bad = self.client.post(reverse('two_factor_setup'), {'token': '000000'})
+        self.assertContains(bad, 'not valid')
+        device.refresh_from_db()
+        device.throttle_reset()  # django-otp delays retries after a wrong code
+        token = totp(device.bin_key, device.step, device.t0, device.digits, device.drift)
+        done = self.client.post(reverse('two_factor_setup'), {'token': f'{token:06d}'})
+        self.assertContains(done, 'Two-factor login is on')
+        self.assertEqual(len(done.context['codes']), 10)
+        # A new session must verify again.
+        self.client.logout()
+        self.client.post(reverse('login_page'), {'user_input': 'ADM', 'password': 'Old-Passw0rd-xyz'})
+        response = self.client.get(reverse('dashboard'))
+        self.assertTrue(response['Location'].startswith(reverse('two_factor_verify')))
+        backup = done.context['codes'][0]
+        ok = self.client.post(reverse('two_factor_verify'), {'token': backup, 'next': '/Home/'})
+        self.assertEqual(ok.status_code, 302)
+        self.assertEqual(self.client.get(reverse('profile')).status_code, 200)

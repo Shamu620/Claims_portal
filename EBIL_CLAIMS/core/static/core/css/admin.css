@@ -1,0 +1,55 @@
+/* Administration pages: users, reference lists, Excel import, admin directory. */
+
+.user-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.user-kpis .kpi { padding: var(--space-4); }
+.user-kpis .kpi-value { font-size: var(--text-2xl); }
+
+.role-admin { background: var(--brand-navy-50); color: var(--brand-navy-900); }
+.role-sub-admin { background: var(--brand-gold-50); color: var(--brand-gold-700); }
+.role-viewer { background: var(--neutral-100); color: var(--text-muted); }
+[data-theme="dark"] .role-admin { color: var(--text); }
+
+.avatar-lg { width: 44px; height: 44px; font-size: var(--text-md); flex: none; }
+.drawer-header .top .avatar-lg { margin-right: var(--space-1); }
+
+.activity-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-2); font-size: var(--text-sm); }
+.activity-list li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.activity-list time { margin-left: auto; font-size: var(--text-xs); }
+
+.danger-zone { border-top-color: var(--danger-500); }
+.danger-zone h3 { color: var(--danger-700); }
+
+/* Admin directory */
+.admin-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-4); }
+.admin-card { display: grid; gap: var(--space-2); padding: var(--space-5); color: var(--text);
+  transition: box-shadow var(--dur-base), transform var(--dur-base) var(--ease-out), border-color var(--dur-base); }
+.admin-card:hover { text-decoration: none; box-shadow: var(--shadow-2); border-color: var(--brand-navy-100); transform: translateY(-1px); }
+.admin-card h2 { font-size: var(--text-lg); }
+
+/* Reference lists */
+.list-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-4); }
+.list-card { display: grid; gap: var(--space-1); padding: var(--space-5); color: var(--text); }
+.list-card:hover { text-decoration: none; box-shadow: var(--shadow-2); }
+.list-card .count { font-size: var(--text-2xl); font-weight: var(--weight-kpi); font-variant-numeric: tabular-nums; }
+.add-form { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-start; }
+.add-form .field { flex: 1 1 220px; }
+.inline-form { display: flex; gap: var(--space-2); align-items: center; }
+.inline-form .input { min-height: 30px; height: 30px; padding-top: 0; padding-bottom: 0; }
+.data-table tr.is-inactive td, .data-table tr.is-inactive th { color: var(--text-subtle); }
+.data-table .row-actions { display: flex; gap: var(--space-1); justify-content: flex-end; }
+
+/* Excel import */
+.upload-box { display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-6); border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-md); background: var(--neutral-50); }
+.upload-box input[type="file"] { font-size: var(--text-sm); }
+.import-summary { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-bottom: var(--space-4); }
+.data-table tr.has-errors { background: var(--danger-50); }
+.data-table tr.has-errors:hover { background: var(--danger-50); }
+.row-errors { margin: 0; padding-left: var(--space-4); color: var(--danger-700); font-size: var(--text-xs); white-space: normal; }
+.steps { display: flex; gap: var(--space-2); list-style: none; padding: 0; margin: 0 0 var(--space-5); font-size: var(--text-sm); }
+.steps li { display: flex; align-items: center; gap: var(--space-2); color: var(--text-subtle); }
+.steps li + li::before { content: ""; width: 24px; height: 1px; background: var(--border-strong); }
+.steps li[aria-current="step"] { color: var(--text); font-weight: var(--weight-heading); }
+.steps .n { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border-strong); font-size: var(--text-xs); }
+.steps li[aria-current="step"] .n { background: var(--brand-navy-900); border-color: var(--brand-navy-900); color: var(--white); }
+.steps li.done .n { background: var(--success-50); border-color: var(--success-700); color: var(--success-700); }

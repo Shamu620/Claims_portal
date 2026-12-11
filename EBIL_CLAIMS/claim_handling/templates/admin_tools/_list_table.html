@@ -1,0 +1,52 @@
+{% load portal %}{% spaceless %}
+<section id="list-region" aria-label="{{ title }}">
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr>
+          <th scope="col">Name</th>{% if has_category %}<th scope="col">Category</th>{% endif %}
+          <th scope="col" class="right">Claims using it</th><th scope="col">Status</th><th scope="col" class="right">Actions</th>
+        </tr></thead>
+        <tbody>
+        {% for row in rows %}{% with obj=row.obj %}
+          <tr class="{% if not obj.is_active %}is-inactive{% endif %}">
+            <th scope="row">
+              <span data-name-label {% if item_errors|get_item:obj.pk %}hidden{% endif %}>{{ obj.name }}</span>
+              <form class="inline-form" data-rename-form method="post" action="{% url 'reference_item' kind obj.pk %}"
+                    hx-post="{% url 'reference_item' kind obj.pk %}" hx-target="#list-region" hx-select="#list-region" hx-swap="outerHTML"
+                    {% if not item_errors|get_item:obj.pk %}hidden{% endif %}>
+                {% csrf_token %}<input type="hidden" name="action" value="rename">
+                <label class="sr-only" for="rename-{{ obj.pk }}">New name for {{ obj.name }}</label>
+                <input class="input" id="rename-{{ obj.pk }}" name="name" value="{{ obj.name }}" maxlength="100" required>
+                <button type="submit" class="btn btn-sm btn-primary">Save</button>
+              </form>
+              {% with err=item_errors|get_item:obj.pk %}{% if err %}<span class="error xs" role="alert">{{ err }}</span>{% endif %}{% endwith %}
+            </th>
+            {% if has_category %}<td><span class="badge badge-cat-{{ obj.category|cat_slug }} badge-plain">{{ obj.category|cat_label }}</span></td>{% endif %}
+            <td class="num">{{ row.uses|num }}</td>
+            <td>{% if obj.is_active %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-neutral">Inactive</span>{% endif %}</td>
+            <td><div class="row-actions">
+              <button type="button" class="btn btn-sm btn-ghost" data-rename aria-label="Rename {{ obj.name }}">{% icon "pencil" "icon-sm" %} Rename</button>
+              <form method="post" action="{% url 'reference_item' kind obj.pk %}" hx-post="{% url 'reference_item' kind obj.pk %}"
+                    hx-target="#list-region" hx-select="#list-region" hx-swap="outerHTML">
+                {% csrf_token %}
+                {% if obj.is_active %}
+                  <input type="hidden" name="action" value="deactivate">
+                  <button type="submit" class="btn btn-sm btn-secondary" data-requires-online>Deactivate</button>
+                {% else %}
+                  <input type="hidden" name="action" value="activate">
+                  <button type="submit" class="btn btn-sm btn-secondary" data-requires-online>Activate</button>
+                {% endif %}
+              </form>
+            </div></td>
+          </tr>
+        {% endwith %}{% empty %}
+          <tr><td colspan="5"><div class="empty"><h3>Nothing here</h3><p>No values match. Add one above or clear the search.</p></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-footer"><span>{{ rows|length|num }} value{{ rows|length|pluralize }}</span></div>
+  </div>
+</section>
+{% endspaceless %}

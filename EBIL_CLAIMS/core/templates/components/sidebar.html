@@ -1,0 +1,41 @@
+{% load portal %}
+<aside class="sidebar" aria-label="Main navigation">
+  {# Rendered once; only <main> is swapped when you navigate (hx-boost). #}
+  <nav hx-boost="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML" preload="mouseover">
+    <ul class="nav" id="sidebar-nav">
+      <li><a href="{% url 'dashboard' %}" data-shortcut="dashboard" title="Dashboard">{% icon "dashboard" %}<span class="label">Dashboard</span></a></li>
+
+      <li class="nav-group-label">Claims</li>
+      <li><a href="{% url 'claims_list' 'all' %}" title="All claims">{% icon "layers" %}<span class="label">All</span><span class="count">{{ nav_counts.all|num }}</span></a></li>
+      <li><a href="{% url 'claims_list' 'motor' %}" title="Motor">{% icon "car" %}<span class="label">Motor</span><span class="count">{{ nav_counts.motor|num }}</span></a></li>
+      <li><a href="{% url 'claims_list' 'non-motor' %}" title="Non-Motor">{% icon "building" %}<span class="label">Non-Motor</span><span class="count">{{ nav_counts|get_item:'non-motor'|num }}</span></a></li>
+      <li><a href="{% url 'claims_list' 'credit-life' %}" title="Credit Life">{% icon "shield" %}<span class="label">Credit Life</span><span class="count">{{ nav_counts|get_item:'credit-life'|num }}</span></a></li>
+      <li><a href="{% url 'legal_claims_page' %}" title="Legal">{% icon "scale" %}<span class="label">Legal</span></a></li>
+      {% if saved_views %}
+        <li class="nav-group-label">Saved views</li>
+        {% for view in saved_views %}
+          <li><a href="{{ view.url }}" title="{{ view.name }}">{% icon "bookmark" %}<span class="label">{{ view.name }}</span></a></li>
+        {% endfor %}
+      {% endif %}
+
+      <li class="nav-group-label">Insight</li>
+      <li><a href="{% url 'reports_underwriters' %}" data-prefix="true" data-match="/Home/reports/" title="Reports">{% icon "chart" %}<span class="label">Reports</span></a></li>
+
+      {% if 'manage_users' in perms_portal or 'manage_lists' in perms_portal or 'import' in perms_portal %}
+        <li class="nav-group-label">Administration</li>
+        {% if 'manage_users' in perms_portal %}
+          <li><a href="{% url 'user_management_page' %}" title="Users">{% icon "users" %}<span class="label">Users</span></a></li>
+        {% endif %}
+        {% if 'manage_lists' in perms_portal %}
+          <li><a href="{% url 'reference_lists' %}" data-prefix="true" title="Lists">{% icon "list" %}<span class="label">Lists</span></a></li>
+        {% endif %}
+        {% if 'import' in perms_portal %}
+          <li><a href="{% url 'claims_import' %}" data-prefix="true" title="Excel import">{% icon "upload" %}<span class="label">Excel import</span></a></li>
+        {% endif %}
+      {% endif %}
+
+      <li class="nav-divider" role="separator"></li>
+      <li><a href="{% url 'profile' %}" title="Settings">{% icon "settings" %}<span class="label">Settings</span></a></li>
+    </ul>
+  </nav>
+</aside>

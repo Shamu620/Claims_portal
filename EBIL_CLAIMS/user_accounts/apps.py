@@ -1,5 +1,5 @@
-# from django.apps import AppConfig
-#
-#
-# class AccountsConfig(AppConfig):
-#     name = 'user_accounts'
+from django.apps import AppConfig
+
+
+class UserAccountsConfig(AppConfig):
+    name = "user_accounts"

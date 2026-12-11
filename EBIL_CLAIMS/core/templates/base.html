@@ -1,0 +1,70 @@
+{% load static portal %}<!doctype html>
+<html lang="en"
+      data-theme="{% if prefs.theme == 'dark' %}dark{% else %}light{% endif %}"
+      data-theme-pref="{{ prefs.theme|default:'light' }}"
+      data-density="{{ prefs.density|default:'comfortable' }}"
+      data-sprite="{% static 'core/icons/sprite.svg' %}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  {% comment %}htmx: no eval; no page snapshots in localStorage (claim data is private). allowScriptTags keeps the JSON data blocks in swapped content; the CSP still blocks any inline JS.{% endcomment %}
+  <meta name="htmx-config" content='{"globalViewTransitions":false,"attributesToSettle":["class","width","height"],"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":true,"historyCacheSize":0,"selfRequestsOnly":true,"timeout":15000,"scrollIntoViewOnBoost":false,"defaultSettleDelay":0,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true,"error":false},{"code":"409","swap":true,"error":false},{"code":"[45]..","swap":false,"error":true}]}'>
+  <title>{% block title %}Claims{% endblock %} · Novact Claims</title>
+  <link rel="preload" href="{% static 'core/fonts/inter-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{% asset 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/base.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/components.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/pages.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/insight.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/admin.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/auth.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/print.css' %}" media="print">
+  <link rel="icon" type="image/svg+xml" href="{% static 'claim_handling/shield_icon.svg' %}">
+  <script src="{% static 'core/vendor/htmx.min.js' %}" defer></script>
+  <script src="{% static 'core/vendor/htmx-preload.min.js' %}" defer></script>
+  <script src="{% asset 'js/api.js' %}" defer></script>
+  <script src="{% asset 'js/ui.js' %}" defer></script>
+  <script src="{% asset 'js/claims.js' %}" defer></script>
+  {# Loaded on every page: boosted navigation only swaps <main>, so page scripts must already be present. #}
+  <script src="{% asset 'js/reports.js' %}" defer></script>
+  <script src="{% asset 'js/users.js' %}" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body data-idle-timeout="{{ idle_timeout_seconds }}" hx-ext="preload">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="progress" id="progress" aria-hidden="true"></div>
+
+  <div class="shell" data-sidebar="{{ prefs.sidebar|default:'expanded' }}">
+    {% include "components/topbar.html" %}
+    {% include "components/sidebar.html" %}
+
+    <main id="main" class="main" tabindex="-1"
+          hx-target="#main" hx-select="#main" hx-swap="outerHTML" data-page="{% block page_id %}{% endblock %}">
+      {% block messages %}{% include "components/messages.html" %}{% endblock %}
+      {% block page_header %}{% endblock %}
+      {% block content %}{% endblock %}
+      <footer class="footer">&copy; {% now "Y" %} Novact Claims Portal</footer>
+    </main>
+  </div>
+
+  {# ---- Side drawer: claim / user detail is loaded here by htmx ---- #}
+  <dialog class="drawer" id="drawer" aria-labelledby="drawer-title" {% if drawer_autoopen %}data-autoopen="true"{% endif %}>
+    {% block drawer %}<div id="drawer-content" class="drawer-inner"></div>{% endblock %}
+  </dialog>
+  <template id="drawer-skeleton">
+    <div class="drawer-loading" aria-busy="true" aria-label="Loading">
+      <span class="skeleton-bar"></span><span class="skeleton-bar"></span><span class="skeleton-bar"></span>
+      <span class="skeleton-bar"></span><span class="skeleton-bar"></span><span class="skeleton-bar"></span>
+    </div>
+  </template>
+
+  {% include "components/confirm_dialog.html" %}
+  {% include "components/system_dialogs.html" %}
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="offline-banner" id="offline-banner" role="status" hidden>{% icon "wifi-off" %} You're offline. Changes are disabled until the connection returns.</div>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,2 @@
+{% if messages %}<script type="application/json" data-messages>[{% for m in messages %}{"level": "{{ m.level_tag|escapejs }}", "message": "{{ m.message|escapejs }}"}{% if not forloop.last %},{% endif %}{% endfor %}]</script>
+<noscript>{% for m in messages %}<div class="alert alert-{% if m.level_tag == 'error' %}danger{% else %}{{ m.level_tag }}{% endif %} mb-4"><div class="alert-body">{{ m.message }}</div></div>{% endfor %}</noscript>{% endif %}

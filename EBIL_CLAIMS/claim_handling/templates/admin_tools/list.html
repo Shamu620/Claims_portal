@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}{{ title }}{% endblock %}
+{% block head %}{% endblock %}
+{% block page_header %}
+<div class="page-header"><div class="titles">
+  <ol class="breadcrumbs"><li>Administration</li><li><a href="{% url 'reference_lists' %}">Lists</a></li><li aria-current="page">{{ title }}</li></ol>
+  <h1>{{ title }}</h1><p class="subtitle">{{ description }} Values in use cannot be deleted; deactivate them instead.</p>
+</div></div>
+{% endblock %}
+{% block content %}
+<div class="card mb-4"><div class="card-body">
+  <form class="add-form" method="post" action="{% url 'reference_list' kind %}" novalidate
+        hx-post="{% url 'reference_list' kind %}" hx-target="#main" hx-select="#main" hx-swap="outerHTML" hx-disabled-elt="#add-btn">
+    {% csrf_token %}
+    <div class="field{% if errors.name %} has-error{% endif %}">
+      <label for="new-name">Add a value</label>
+      <input class="input" id="new-name" name="name" maxlength="100" required value="{{ form_values.name|default:'' }}" placeholder="New {{ title|lower }} name" {% if errors.name %}aria-invalid="true" aria-describedby="new-name-err" autofocus{% endif %}>
+      {% if errors.name %}<span class="error" id="new-name-err" role="alert">{{ errors.name }}</span>{% endif %}
+    </div>
+    {% if has_category %}
+    <div class="field{% if errors.category %} has-error{% endif %}">
+      <label for="new-category">Category</label>
+      <select class="select" id="new-category" name="category" required>
+        <option value="">Choose…</option>
+        {% for value, label in categories %}<option value="{{ value }}" {% if form_values.category == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      {% if errors.category %}<span class="error" role="alert">{{ errors.category }}</span>{% endif %}
+    </div>
+    {% endif %}
+    <div class="field"><span class="label" aria-hidden="true">&nbsp;</span>
+      <button type="submit" class="btn btn-primary" id="add-btn" data-requires-online>{% icon "plus" "icon-sm" %} Add</button></div>
+  </form>
+</div></div>
+
+<form class="toolbar" method="get" action="{% url 'reference_list' kind %}" role="search"
+      hx-get="{% url 'reference_list' kind %}" hx-target="#list-region" hx-select="#list-region" hx-swap="outerHTML"
+      hx-push-url="true" hx-trigger="change, submit, input changed delay:300ms from:#list-q">
+  <div class="search">{% icon "search" %}<label class="sr-only" for="list-q">Search</label>
+    <input class="input" type="search" id="list-q" name="q" value="{{ filters.q }}" placeholder="Search {{ title|lower }}" autocomplete="off"></div>
+  <label class="sr-only" for="list-show">Show</label>
+  <select class="select" id="list-show" name="show">
+    <option value="all" {% if filters.show == 'all' %}selected{% endif %}>Active and inactive</option>
+    <option value="active" {% if filters.show == 'active' %}selected{% endif %}>Active only</option>
+    <option value="inactive" {% if filters.show == 'inactive' %}selected{% endif %}>Inactive only</option>
+  </select>
+  {% if has_category %}
+  <label class="sr-only" for="list-cat">Category</label>
+  <select class="select" id="list-cat" name="category"><option value="">All categories</option>
+    {% for value, label in categories %}<option value="{{ value }}" {% if filters.category == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <noscript><button class="btn btn-secondary" type="submit">Apply</button></noscript>
+</form>
+
+{% include "admin_tools/_list_table.html" %}
+{% endblock %}

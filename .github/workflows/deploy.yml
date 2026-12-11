@@ -1,0 +1,85 @@
+name: Deploy
+
+# Automatic: after CI passes on main -> build image (tagged with the commit SHA)
+# -> deploy to staging -> deploy to production (needs approval if the
+# "production" environment has required reviewers).
+# Rollback: Actions -> Deploy -> Run workflow -> enter a previous image tag.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback_tag:
+        description: "Image tag (commit SHA) to redeploy, e.g. a1b2c3d. Leave empty to deploy the latest main."
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        run: |
+          if [ -n "${{ inputs.rollback_tag }}" ]; then echo "tag=${{ inputs.rollback_tag }}" >> "$GITHUB_OUTPUT";
+          else echo "tag=${{ github.event.workflow_run.head_sha || github.sha }}" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: inputs.rollback_tag == ''
+        with: { ref: "${{ steps.tag.outputs.tag }}" }
+      - uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: docker/setup-buildx-action@v3
+        if: inputs.rollback_tag == ''
+      - uses: docker/build-push-action@v6
+        if: inputs.rollback_tag == ''
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }},${{ env.IMAGE }}:main
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Rollback image exists
+        if: inputs.rollback_tag != ''
+        run: docker manifest inspect "${{ env.IMAGE }}:${{ inputs.rollback_tag }}" > /dev/null
+
+  deploy-staging:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Trigger staging deploy
+        env: { HOOK: "${{ secrets.DEPLOY_WEBHOOK_STAGING }}", TOKEN: "${{ secrets.DEPLOY_TOKEN }}" }
+        run: |
+          test -n "$HOOK" || { echo "DEPLOY_WEBHOOK_STAGING secret is not set"; exit 1; }
+          curl -fsS -X POST "$HOOK" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            --data "{\"image\": \"${IMAGE}:${{ needs.build.outputs.tag }}\"}"
+      - name: Smoke test staging
+        env: { URL: "${{ vars.STAGING_URL }}" }
+        run: |
+          for i in $(seq 1 30); do curl -fs "$URL/readyz" && exit 0; sleep 10; done; exit 1
+
+  deploy-production:
+    needs: [build, deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Trigger production deploy
+        env: { HOOK: "${{ secrets.DEPLOY_WEBHOOK }}", TOKEN: "${{ secrets.DEPLOY_TOKEN }}" }
+        run: |
+          test -n "$HOOK" || { echo "DEPLOY_WEBHOOK secret is not set"; exit 1; }
+          curl -fsS -X POST "$HOOK" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            --data "{\"image\": \"${IMAGE}:${{ needs.build.outputs.tag }}\"}"
+      - name: Smoke test production
+        env: { URL: "${{ vars.PRODUCTION_URL }}" }
+        run: |
+          for i in $(seq 1 30); do curl -fs "$URL/readyz" && exit 0; sleep 10; done; exit 1

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Legal claims{% endblock %}
+{% block page_header %}
+<div class="page-header"><div class="titles"><ol class="breadcrumbs"><li><a href="{% url 'claims_list' 'all' %}">Claims</a></li><li aria-current="page">Legal</li></ol><h1>Legal claims</h1></div></div>
+{% endblock %}
+{% block content %}
+<div class="card"><div class="empty">
+  <svg class="empty-art" viewBox="0 0 120 88" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M60 14v62M42 76h36M28 24h64M28 24l-12 28a12 12 0 0 0 24 0zM92 24l-12 28a12 12 0 0 0 24 0z"/></svg>
+  <h3>Legal claims are not set up yet</h3>
+  <p>Legal matters are not tracked in the portal yet. Once the business confirms whether "Legal" is a claim category or a sub-status, it will appear here with the same list, filters and exports as the other categories.</p>
+  <a class="btn btn-secondary" href="{% url 'claims_list' 'all' %}">View all claims</a>
+</div></div>
+{% endblock %}

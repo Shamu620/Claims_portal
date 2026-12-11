@@ -1,0 +1,4 @@
+{% load portal %}{% if messages %}<div class="stack-sm" role="alert">{% for m in messages %}
+  <div class="alert alert-{% if m.level_tag == 'error' %}danger{% elif m.level_tag == 'debug' %}info{% else %}{{ m.level_tag }}{% endif %}">
+    {% if m.level_tag == 'error' %}{% icon "x-circle" %}{% elif m.level_tag == 'success' %}{% icon "check-circle" %}{% else %}{% icon "info" %}{% endif %}
+    <div class="alert-body">{{ m.message }}</div></div>{% endfor %}</div>{% endif %}

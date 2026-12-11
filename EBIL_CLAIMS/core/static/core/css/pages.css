@@ -1,0 +1,33 @@
+/* Page-level layout. Components live in components.css. */
+
+/* ---- Claims list -------------------------------------------------------- */
+.category-cards { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.category-cards .kpi { padding: var(--space-4); }
+.category-cards .kpi-value { font-size: var(--text-2xl); }
+.more-filters { min-width: 320px; padding: var(--space-4); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.legend .days { margin-left: var(--space-2); }
+.notif-menu { width: min(380px, calc(100vw - 32px)); padding: 0; }
+.notif-item { display: grid; gap: 2px; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); color: var(--text); font-size: var(--text-sm); }
+.notif-item:hover { background: var(--row-hover); text-decoration: none; }
+.notif-item.is-unread { background: var(--brand-gold-50); }
+.notif-item .when { font-size: var(--text-xs); color: var(--text-subtle); }
+.notif-footer { display: flex; justify-content: space-between; align-items: center; padding: var(--space-2) var(--space-3); }
+.standalone-panel { max-width: 860px; overflow: hidden; }
+.standalone-panel .drawer-inner { height: auto; }
+.standalone-panel .drawer-body { overflow: visible; }
+
+/* New-claim category chooser (segmented radio cards) */
+.category-chooser { border: 0; margin: 0; padding: 0 0 var(--space-4); }
+.category-chooser legend { font-size: var(--text-sm); font-weight: var(--weight-label); margin-bottom: var(--space-2); padding: 0; }
+.segmented { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.segment {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--space-1);
+  padding: var(--space-3); border: 1px solid var(--border-strong); border-radius: var(--radius-md); cursor: pointer;
+  font-size: var(--text-sm); font-weight: var(--weight-label); text-align: center;
+  transition: border-color var(--dur-fast), box-shadow var(--dur-fast);
+}
+.segment input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.segment:hover { border-color: currentColor; }
+.segment:has(input:checked) { border-color: currentColor; box-shadow: 0 0 0 2px currentColor inset; }
+.segment:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }

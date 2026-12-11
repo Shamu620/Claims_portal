@@ -1,0 +1,35 @@
+{% load portal %}{% spaceless %}
+<section id="users-region" aria-label="Users" hx-get="{% url 'user_management_page' %}?{{ request.GET.urlencode }}"
+         hx-trigger="users:refresh from:body" hx-target="#users-region" hx-select="#users-region" hx-swap="outerHTML">
+  <div class="table-card">
+    <div class="table-scroll">
+      <table class="data-table" id="users-table">
+        <thead><tr>
+          <th scope="col" class="sticky-col">Name</th><th scope="col">Username</th><th scope="col">PF</th>
+          <th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Branch</th>
+          <th scope="col">Last sign-in</th>
+        </tr></thead>
+        <tbody>
+        {% for r in rows %}
+          <tr data-user-id="{{ r.user.pk }}">
+            <th scope="row" class="sticky-col insured"><a href="{% url 'user_drawer' r.user.pk %}" class="row-link">{{ r.user.first_name }} {{ r.user.last_name }}</a></th>
+            <td class="mono">{{ r.user.username }}</td>
+            <td class="mono">{{ r.details.pf|default:"–" }}</td>
+            <td class="truncate" title="{{ r.user.email }}">{{ r.user.email|default:"–" }}</td>
+            <td>{% if r.details %}<span class="badge badge-plain role-{{ r.details.role|slugify }}">{{ r.details.role }}</span>{% else %}<span class="badge badge-neutral badge-plain">{% if r.user.is_superuser %}Superuser{% else %}No role{% endif %}</span>{% endif %}</td>
+            <td><span class="badge badge-{{ r.status.2 }}">{{ r.status.1 }}</span></td>
+            <td class="truncate">{{ r.details.branch.name|default:"–" }}</td>
+            <td>{% if r.user.last_login %}<time datetime="{{ r.user.last_login|isodate }}" data-relative>{{ r.user.last_login|date:"d M Y H:i" }}</time>{% else %}<span class="subtle">Never</span>{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8"><div class="empty"><h3>No users match these filters</h3>
+            <p>Try another name, role or status.</p>
+            <a class="btn btn-secondary" href="{% url 'user_management_page' %}">Clear filters</a></div></td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="table-footer"><span>{{ rows|length|num }} user{{ rows|length|pluralize }}{% if counts.inactive %} · {{ counts.inactive }} deactivated{% endif %}</span></div>
+  </div>
+</section>
+{% endspaceless %}

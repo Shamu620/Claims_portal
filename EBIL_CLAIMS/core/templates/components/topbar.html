@@ -1,0 +1,63 @@
+{% load portal %}
+<header class="topbar">
+  <button type="button" class="icon-btn sidebar-toggle" data-sidebar-toggle aria-label="Toggle navigation">{% icon "panel-left" %}</button>
+  <a class="brand" href="{% url 'dashboard' %}" hx-boost="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML">
+    <span class="brand-mark">{% icon "shield" %}</span><span class="label">Novact Claims</span>
+  </a>
+
+  <form class="global-search" role="search" action="{% url 'claims_list' 'all' %}" method="get" hx-boost="false">
+    {% icon "search" "search-icon" %}
+    <label for="global-search-input" class="sr-only">Search claims by insured name, registration number or claim ID</label>
+    <input id="global-search-input" name="q" type="search" autocomplete="off" spellcheck="false"
+           placeholder="Search claims, reg. no…" role="combobox" aria-expanded="false" aria-controls="global-search-results"
+           aria-autocomplete="list"
+           hx-get="{% url 'global_search' %}" hx-trigger="input changed delay:250ms, focus once"
+           hx-target="#global-search-results" hx-select="#global-search-results" hx-swap="outerHTML" hx-sync="this:replace">
+    <kbd>/</kbd>
+    <div id="global-search-results" class="search-results" role="listbox"></div>
+  </form>
+
+  <div class="topbar-spacer"></div>
+
+  <div class="topbar-actions">
+    <button type="button" class="icon-btn" data-open-dialog="shortcuts-dialog" aria-label="Keyboard shortcuts (?)">{% icon "help" %}</button>
+
+    <div class="menu-wrap">
+      <button type="button" class="icon-btn" data-menu-toggle aria-controls="notif-menu" aria-expanded="false"
+              aria-label="Notifications{% if unread_notifications %} ({{ unread_notifications }} unread){% endif %}"
+              hx-get="{% url 'notifications' %}" hx-trigger="click" hx-target="#notif-list" hx-select="#notif-list" hx-swap="outerHTML">
+        {% icon "bell" %}{% if unread_notifications %}<span class="badge-dot" id="notif-count">{{ unread_notifications }}</span>{% endif %}
+      </button>
+      <div class="menu notif-menu" id="notif-menu" hidden>
+        <div id="notif-list"><div class="drawer-loading"><span class="skeleton-bar"></span><span class="skeleton-bar"></span></div></div>
+      </div>
+    </div>
+
+    <div class="menu-wrap">
+      <button type="button" class="account-btn" data-menu-toggle aria-controls="account-menu" aria-expanded="false" aria-label="Account menu">
+        <span class="avatar" aria-hidden="true">{{ user_initials }}</span>{% icon "chevron-down" "icon-sm" %}
+      </button>
+      <div class="menu" id="account-menu" hidden>
+        <div class="menu-header">
+          <div class="name">{{ user_display_name }}</div>
+          <div class="xs muted">{{ portal_role }} · {{ request.user.username }}</div>
+        </div>
+        <a class="menu-item" href="{% url 'profile' %}" hx-boost="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{% icon "user" %} Profile &amp; preferences</a>
+        <a class="menu-item" href="{% url 'change_password' %}" hx-boost="false">{% icon "key" %} Change password</a>
+        {% if 'manage_users' in perms_portal %}
+        <a class="menu-item" href="{% url 'admin_directory_page' %}" hx-boost="true" hx-target="#main" hx-select="#main" hx-swap="outerHTML">{% icon "shield-check" %} Admin directory</a>
+        {% endif %}
+        <div class="menu-sep"></div>
+        <button type="button" class="menu-item" data-set-theme="{% if prefs.theme == 'dark' %}light{% else %}dark{% endif %}">
+          {% if prefs.theme == 'dark' %}{% icon "sun" %} Light theme{% else %}{% icon "moon" %} Dark theme{% endif %}
+        </button>
+        <button type="button" class="menu-item" data-open-dialog="shortcuts-dialog">{% icon "keyboard" %} Keyboard shortcuts</button>
+        <div class="menu-sep"></div>
+        <form action="{% url 'logout' %}" method="post" hx-boost="false">
+          {% csrf_token %}
+          <button type="submit" class="menu-item danger">{% icon "log-out" %} Sign out</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</header>

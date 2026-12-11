@@ -1,0 +1,31 @@
+{% load portal %}
+<dialog class="dialog" id="idle-dialog" aria-labelledby="idle-title">
+  <div class="dialog-header"><span class="dialog-icon info">{% icon "clock" %}</span><h2 id="idle-title">Are you still there?</h2></div>
+  <div class="dialog-body"><p>For security, you'll be signed out in <strong id="idle-seconds">60</strong> seconds because of inactivity.</p></div>
+  <div class="dialog-footer">
+    <form action="{% url 'logout' %}" method="post" hx-boost="false">{% csrf_token %}<button type="submit" class="btn btn-secondary">Sign out now</button></form>
+    <button type="button" class="btn btn-primary" id="idle-stay">Stay signed in</button>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="signed-out-dialog" aria-labelledby="signed-out-title">
+  <div class="dialog-header"><span class="dialog-icon info">{% icon "lock" %}</span><h2 id="signed-out-title">You've been signed out</h2></div>
+  <div class="dialog-body"><p>Your session ended. Sign in again to continue. Unsaved changes on this page were not saved.</p></div>
+  <div class="dialog-footer"><a class="btn btn-primary" id="signed-out-link" href="{% url 'login_page' %}">Sign in again</a></div>
+</dialog>
+
+<dialog class="dialog" id="shortcuts-dialog" aria-labelledby="shortcuts-title">
+  <div class="dialog-header"><span class="dialog-icon info">{% icon "keyboard" %}</span><h2 id="shortcuts-title">Keyboard shortcuts</h2>
+    <button type="button" class="icon-btn" data-close-dialog aria-label="Close">{% icon "x" %}</button></div>
+  <div class="dialog-body">
+    <dl class="shortcuts">
+      <dt><kbd>/</kbd></dt><dd>Search claims</dd>
+      <dt><kbd>N</kbd></dt><dd>New claim</dd>
+      <dt><kbd>G</kbd> <kbd>D</kbd></dt><dd>Go to the dashboard</dd>
+      <dt><kbd>?</kbd></dt><dd>Show this help</dd>
+      <dt><kbd>J</kbd> / <kbd>K</kbd></dt><dd>Next / previous claim (with a claim open)</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Save the claim you're editing</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Close the drawer or dialog</dd>
+    </dl>
+  </div>
+</dialog>

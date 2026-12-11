@@ -1,0 +1,57 @@
+{% extends "reports/_layout.html" %}
+{% load portal %}
+{% block title %}Underwriter performance{% endblock %}
+{% block report_actions %}{% if can_export %}<a class="btn btn-secondary" href="{% url 'reports_data' 'underwriters' %}?{{ request.GET.urlencode }}" hx-boost="false">{% icon "download" %} Download data (XLSX)</a>{% endif %}{% endblock %}
+{% block report %}
+<section class="kpi-grid mb-4" aria-label="Totals">
+  <div class="kpi"><span class="kpi-top">Claims lodged</span><span class="kpi-value" data-count-to="{{ totals.total }}">{{ totals.total|num }}</span></div>
+  <div class="kpi"><span class="kpi-top">Closed</span><span class="kpi-value" data-count-to="{{ totals.closed }}">{{ totals.closed|num }}</span></div>
+  <div class="kpi"><span class="kpi-top">Still pending</span><span class="kpi-value" data-count-to="{{ totals.pending }}">{{ totals.pending|num }}</span></div>
+  <div class="kpi"><span class="kpi-top">Settlement ratio</span><span class="kpi-value tone-{{ total_tone }}">{% if totals.settlement_ratio is None %}–{% else %}{{ totals.settlement_ratio }}%{% endif %}</span></div>
+  <div class="kpi"><span class="kpi-top">Avg. DV turnaround</span><span class="kpi-value">{% if totals.avg_tat_dv is None %}–{% else %}{{ totals.avg_tat_dv }} <span class="kpi-unit">days</span>{% endif %}</span></div>
+</section>
+
+<div class="table-card">
+  <div class="table-scroll uw-scroll">
+    <table class="data-table" id="uw-table" data-sortable>
+      <caption class="sr-only">Underwriter performance for claims lodged {{ filters.label }}. Settlement ratio is paid divided by closed. Select a column heading to sort.</caption>
+      <thead><tr>
+        <th scope="col" class="sticky-col"><button type="button" class="sort-btn" data-sort="text" data-col="0">Underwriter</button></th>
+        <th scope="col" class="right"><button type="button" class="sort-btn" data-sort="num" data-col="1">Lodged</button></th>
+        <th scope="col" class="right"><button type="button" class="sort-btn" data-sort="num" data-col="2">Closed</button></th>
+        <th scope="col" class="right"><button type="button" class="sort-btn" data-sort="num" data-col="3">Pending</button></th>
+        <th scope="col" class="right" aria-sort="descending"><button type="button" class="sort-btn" data-sort="num" data-col="4">Settlement ratio</button></th>
+        <th scope="col">Monthly settlement</th>
+        <th scope="col" class="right"><button type="button" class="sort-btn" data-sort="num" data-col="6">Rejection rate</button></th>
+        <th scope="col" class="right"><button type="button" class="sort-btn" data-sort="num" data-col="7">Avg. DV TAT</button></th>
+      </tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <th scope="row" class="sticky-col insured" data-v="{{ r.underwriter }}">{{ r.underwriter }}</th>
+          <td class="num" data-v="{{ r.total }}">{{ r.total|num }}</td>
+          <td class="num" data-v="{{ r.closed }}">{{ r.closed|num }}</td>
+          <td class="num" data-v="{{ r.pending }}">{{ r.pending|num }}</td>
+          <td class="num" data-v="{{ r.settlement_ratio|default_if_none:'-1' }}">{% if r.settlement_ratio is None %}–{% else %}<span class="ratio tone-{{ r.ratio_tone }}">{{ r.settlement_ratio }}%</span>{% endif %}</td>
+          <td>{% if r.spark_points %}<svg class="sparkline" viewBox="0 0 96 24" role="img" aria-label="Monthly settlement ratio: {% for v in r.spark %}{% if v is not None %}{{ v }}% {% endif %}{% endfor %}"><line class="spark-base" x1="2" x2="94" y1="22" y2="22"/><polyline points="{{ r.spark_points }}"/></svg>{% else %}<span class="subtle xs">No closures</span>{% endif %}</td>
+          <td class="num" data-v="{{ r.rejection_rate|default_if_none:'-1' }}">{% if r.rejection_rate is None %}–{% else %}<span class="ratio tone-{{ r.reject_tone }}">{{ r.rejection_rate }}%</span>{% endif %}</td>
+          <td class="num" data-v="{{ r.avg_tat_dv|default_if_none:'-1' }}">{% if r.avg_tat_dv is None %}–{% else %}{{ r.avg_tat_dv }} d{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8"><div class="empty"><h3>No claims in this period</h3><p>Choose a longer date range or clear the filters.</p></div></td></tr>
+      {% endfor %}
+      </tbody>
+      {% if rows %}
+      <tfoot><tr class="totals-row">
+        <th scope="row" class="sticky-col">All underwriters</th>
+        <td class="num">{{ totals.total|num }}</td><td class="num">{{ totals.closed|num }}</td><td class="num">{{ totals.pending|num }}</td>
+        <td class="num">{% if totals.settlement_ratio is None %}–{% else %}<span class="ratio tone-{{ total_tone }}">{{ totals.settlement_ratio }}%</span>{% endif %}</td>
+        <td></td><td></td>
+        <td class="num">{% if totals.avg_tat_dv is None %}–{% else %}{{ totals.avg_tat_dv }} d{% endif %}</td>
+      </tr></tfoot>
+      {% endif %}
+    </table>
+  </div>
+  <div class="table-footer"><span class="xs">Settlement ratio = paid ÷ closed, for claims lodged in the period. Colours: <span class="ratio tone-success">≥ 80%</span> <span class="ratio tone-warning">50–79%</span> <span class="ratio tone-danger">&lt; 50%</span>.</span></div>
+</div>
+{% endblock %}

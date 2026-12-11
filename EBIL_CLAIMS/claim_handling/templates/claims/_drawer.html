@@ -1,0 +1,161 @@
+{% load portal %}
+<div id="drawer-content" class="drawer-inner" data-claim-id="{{ claim.id }}" data-mode="{{ tab }}">
+  <header class="drawer-header">
+    <div class="top">
+      <div>
+        <p class="xs muted mono">Claim #{{ claim.id }}</p>
+        <h2 id="drawer-title">{{ claim.name_of_insured }}</h2>
+      </div>
+      <div class="tools">
+        <button type="button" class="icon-btn" data-copy="{{ claim.id }}" aria-label="Copy claim ID">{% icon "copy" %}</button>
+        <a class="icon-btn" href="{% url 'claim_print' claim.id %}" target="_blank" rel="noopener" hx-boost="false" aria-label="Print claim summary">{% icon "printer" %}</a>
+        <a class="icon-btn" href="{% url 'claim_detail' claim.id %}" target="_blank" rel="noopener" hx-boost="false" aria-label="Open in new tab">{% icon "external" %}</a>
+        <button type="button" class="icon-btn" data-close-drawer aria-label="Close (Esc)">{% icon "x" %}</button>
+      </div>
+    </div>
+    <div class="meta">
+      <span class="badge badge-cat-{{ claim.category|cat_slug }} badge-plain">{{ claim.category_label }}</span>
+      <span class="badge badge-{{ claim.status|status_tone }}">{{ claim.status }}</span>
+      <span class="badge badge-{{ claim.sub_status|sub_status_tone }}">{{ claim.sub_status }}</span>
+      {% days_pill claim.get_days_pending claim.status %}
+      {% if claim.motor_details and claim.category == 'Motor' %}<span class="badge badge-neutral badge-plain mono">{{ claim.motor_details.registration_number }}</span>{% endif %}
+      {% if just_saved %}<span class="check-pop" role="status">{% icon "check-circle" %}<span class="sr-only">Saved</span></span>{% endif %}
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Claim sections">
+      <a class="tab" role="tab" href="{% url 'claim_detail' claim.id %}" aria-selected="{% if tab != 'history' %}true{% else %}false{% endif %}"
+         hx-get="{% url 'claim_detail' claim.id %}" hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML">Details</a>
+      <a class="tab" role="tab" href="{% url 'claim_history' claim.id %}" aria-selected="{% if tab == 'history' %}true{% else %}false{% endif %}"
+         hx-get="{% url 'claim_history' claim.id %}" hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML">{% icon "history" "icon-sm" %} History</a>
+    </nav>
+  </header>
+
+  {% if tab == 'edit' %}
+    {# ================= EDIT ================= #}
+    <form id="claim-form" class="drawer-body" method="post" action="{% url 'claim_edit' claim.id %}" novalidate
+          hx-post="{% url 'claim_edit' claim.id %}" hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML"
+          hx-disabled-elt="#save-btn" data-dirty-guard data-claim-form data-category="{{ claim.category }}"
+          data-original-status="{{ claim.status }}">
+      {% csrf_token %}
+      <input type="hidden" name="expected_updated_at" value="{{ expected_updated_at }}">
+      {% if conflict %}
+        <div class="alert alert-warning form-errors" role="alert">{% icon "alert-triangle" %}
+          <div class="alert-body"><div class="alert-title">Someone else saved this claim first</div>
+            Your changes are still in the form below. Reload the latest version to see what changed, then re-apply your edits.
+            <div class="mt-2"><a class="btn btn-sm btn-secondary" href="{% url 'claim_edit' claim.id %}" hx-get="{% url 'claim_edit' claim.id %}" hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML">{% icon "refresh" "icon-sm" %} Reload latest</a></div>
+          </div></div>
+      {% elif general_errors %}
+        <div class="alert alert-danger form-errors" role="alert">{% icon "x-circle" %}
+          <div class="alert-body"><div class="alert-title">The claim was not saved</div>
+            <ul>{% for e in general_errors %}<li>{{ e }}</li>{% endfor %}</ul></div></div>
+      {% elif errors %}
+        <div class="alert alert-danger form-errors" role="alert">{% icon "x-circle" %}
+          <div class="alert-body">Please correct the {{ errors|length }} highlighted field{{ errors|length|pluralize }}.</div></div>
+      {% endif %}
+      {% for section in sections %}
+        <section class="form-section">
+          <h3>{% icon section.icon "icon-sm" %} {{ section.title }}</h3>
+          <div class="form-grid">
+            {% for f in section.fields %}
+              {% include "components/field.html" with spec=f value=values|get_item:f.name error=errors|get_item:f.name opts=options|get_item:f.source initial=initial|get_item:f.name %}
+            {% endfor %}
+          </div>
+        </section>
+      {% endfor %}
+      {% if claim.status == 'Closed' and can_reopen %}
+        <section class="form-section" data-show-when-reopening>
+          <h3>{% icon "rotate-ccw" "icon-sm" %} Reopening</h3>
+          <div class="field{% if errors.reason %} has-error{% endif %}">
+            <label for="f-reason">Reason for reopening</label>
+            <textarea class="textarea" id="f-reason" name="reason" rows="2" maxlength="500">{{ values.reason|default_if_none:'' }}</textarea>
+            <span class="hint">Required if you change the status back to Pending. Recorded in the claim history.</span>
+            {% if errors.reason %}<span class="error" role="alert">{{ errors.reason }}</span>{% endif %}
+          </div>
+        </section>
+      {% endif %}
+      <script type="application/json" id="sub-status-map">{{ sub_status_map|to_json }}</script>
+    </form>
+    <footer class="drawer-footer">
+      <span class="xs muted" id="change-summary">No changes yet</span>
+      <span class="grow"></span>
+      <a class="btn btn-secondary" href="{% url 'claim_detail' claim.id %}" hx-get="{% url 'claim_detail' claim.id %}" hx-target="#drawer-content" hx-select="#drawer-content" hx-swap="outerHTML" data-cancel-edit>Cancel</a>
+      <button type="submit" form="claim-form" class="btn btn-primary" id="save-btn" data-requires-online title="Save (Ctrl+S)">{% icon "save" "icon-sm" %} <span id="save-label">Save changes</span></button>
+    </footer>
+
+  {% elif tab == 'history' %}
+    {# ================= HISTORY ================= #}
+    <div class="drawer-body">
+      {% if history %}
+      <ol class="timeline">
+        {% for group in history %}
+          <li>
+            <div><strong>{{ group.user }}</strong> {{ group.action|lower }} this claim</div>
+            <div class="when"><time datetime="{{ group.when|isodate }}" data-relative>{{ group.when|date:"d M Y, H:i" }}</time></div>
+            {% if group.reason %}<div class="small muted mt-2">Reason: {{ group.reason }}</div>{% endif %}
+            {% if group.changes %}
+            <ul class="changes">
+              {% for c in group.changes %}
+                <li><span class="muted">{{ c.field_label }}:</span> <span class="change-old">{{ c.old_value|default:"(empty)" }}</span> → <span class="change-new">{{ c.new_value|default:"(empty)" }}</span></li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <div class="empty"><h3>No history yet</h3><p>Changes made from now on are recorded here: who changed which field, the old and new value, and when.</p></div>
+      {% endif %}
+    </div>
+    <footer class="drawer-footer"><span class="grow"></span><button type="button" class="btn btn-secondary" data-close-drawer>Close</button></footer>
+
+  {% else %}
+    {# ================= READ-ONLY DETAILS ================= #}
+    <div class="drawer-body">
+      {% for section in sections %}
+        <section class="form-section">
+          <h3>{% icon section.icon "icon-sm" %} {{ section.title }}</h3>
+          <dl class="detail-grid">
+            {% for f in section.fields %}
+              {% with v=values|get_item:f.name %}
+              <div class="detail{% if f.span == 2 or f.kind == 'textarea' %} span-2{% endif %}">
+                <dt>{{ f.label }}</dt>
+                {% if f.kind == 'textarea' %}
+                  <dd>{% if v %}<div class="notes-box">{{ v }}</div>{% else %}<span class="subtle">No notes</span>{% endif %}</dd>
+                {% elif f.kind == 'checkbox' %}
+                  <dd>{% if v %}Yes{% else %}No{% endif %}</dd>
+                {% elif f.kind == 'money' %}
+                  <dd class="num {% if not v and v != 0 %}empty-value{% endif %}">{{ v|money|default:"–" }}</dd>
+                {% elif f.kind == 'date' %}
+                  <dd class="num {% if not v %}empty-value{% endif %}">{% if v %}{{ v }}{% else %}–{% endif %}</dd>
+                {% else %}
+                  <dd class="{% if not v %}empty-value{% endif %}">{{ v|default:"–" }}</dd>
+                {% endif %}
+              </div>
+              {% endwith %}
+            {% endfor %}
+            {% if section.title == 'Dates' %}
+              <div class="detail"><dt>TAT (closure)</dt><dd class="num">{{ claim.tat_cl|default_if_none:"–" }}{% if claim.tat_cl is not None %} days{% endif %}</dd></div>
+              <div class="detail"><dt>TAT (DV)</dt><dd class="num">{{ claim.tat_dv|default_if_none:"–" }}{% if claim.tat_dv is not None %} days{% endif %}</dd></div>
+            {% endif %}
+          </dl>
+        </section>
+      {% endfor %}
+    </div>
+    <footer class="drawer-footer">
+      <span class="xs muted">
+        {% if last_change %}Last updated by {{ last_change.user_display }}, <time datetime="{{ last_change.created_at|isodate }}" data-relative>{{ last_change.created_at|date:"d M Y H:i" }}</time>
+        {% else %}Last updated <time datetime="{{ claim.updated_at|isodate }}" data-relative>{{ claim.updated_at|date:"d M Y H:i" }}</time>{% endif %}
+      </span>
+      <span class="grow"></span>
+      {% if can_delete %}
+        <button type="button" class="btn btn-danger-outline btn-sm" hx-post="{% url 'claim_delete' claim.id %}" hx-swap="none"
+                hx-confirm="Claim #{{ claim.id }} will be hidden from every list and report. An administrator can restore it later."
+                data-confirm-title="Delete this claim?" data-confirm-label="Delete claim" data-confirm-danger="true"
+                data-confirm-type="{{ claim.id }}" data-confirm-reason="true" data-requires-online>{% icon "trash" "icon-sm" %} Delete</button>
+      {% endif %}
+      {% if can_edit %}
+        <a class="btn btn-primary" href="{% url 'claim_edit' claim.id %}" hx-get="{% url 'claim_edit' claim.id %}" hx-target="#drawer-content"
+           hx-select="#drawer-content" hx-swap="outerHTML" data-edit-claim>{% icon "pencil" "icon-sm" %} Edit</a>
+      {% endif %}
+    </footer>
+  {% endif %}
+</div>

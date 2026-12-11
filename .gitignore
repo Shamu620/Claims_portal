@@ -31,3 +31,18 @@ production_static/
 
 # Temp Excel / Test files from the root
 dump_or_test.py
+db_backups/
+.env.compose
+frontend/node_modules/
+EBIL_CLAIMS/core/static/core/dist/
+.coverage
+htmlcov/
+e2e/.artifacts/
+.lighthouseci/
+
+
+
+.claude/
+problems.md
+proposed chnages.md
+solved.md

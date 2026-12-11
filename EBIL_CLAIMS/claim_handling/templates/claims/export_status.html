@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load portal %}
+{% block title %}Export{% endblock %}
+{% block head %}{% if state == 'queued' or state == 'running' %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}
+<div class="card"><div class="empty">
+  {% if state == 'done' %}
+    <span class="check-pop">{% icon "check-circle" "icon-lg" %}</span><h3>Your file is ready</h3>
+    <p>{{ file_name }} · {{ rows|num }} rows</p>
+    <a class="btn btn-primary" href="{{ download_url }}" hx-boost="false">{% icon "download" %} Download</a>
+  {% elif state == 'failed' %}
+    <h3>The export failed</h3><p>{{ error }}</p><a class="btn btn-secondary" href="{% url 'claims_list' 'all' %}">Back to claims</a>
+  {% else %}
+    <div class="spinner"></div><h3>We're preparing your file…</h3><p>This page refreshes by itself. You can also keep working: you'll get a notification when it is ready.</p>
+  {% endif %}
+</div></div>
+{% endblock %}

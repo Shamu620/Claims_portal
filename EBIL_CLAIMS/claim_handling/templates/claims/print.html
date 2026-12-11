@@ -1,0 +1,55 @@
+{% load static portal %}<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Claim #{{ claim.id }} · {{ claim.name_of_insured }}</title>
+  <link rel="stylesheet" href="{% asset 'css/tokens.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/base.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/components.css' %}">
+  <link rel="stylesheet" href="{% asset 'css/print.css' %}">
+  <script src="{% asset 'js/api.js' %}" defer></script>
+  <script src="{% asset 'js/ui.js' %}" defer></script>
+</head>
+<body class="print-sheet" data-sprite="{% static 'core/icons/sprite.svg' %}">
+  <div class="print-toolbar no-print">
+    <button type="button" class="btn btn-primary" data-print>{% icon "printer" "icon-sm" %} Print</button>
+    <a class="btn btn-secondary" href="{% url 'claim_detail' claim.id %}">Back to the claim</a>
+  </div>
+  <header class="print-header">
+    <div>
+      <div class="print-brand">Novact Claims · Claim summary</div>
+      <h1>{{ claim.name_of_insured }}</h1>
+      <p class="muted">Claim #{{ claim.id }} · {{ claim.category_label }} · {{ claim.status }} ({{ claim.sub_status }})</p>
+    </div>
+    <div class="print-meta small">Printed {% now "d M Y, H:i" %}<br>by {{ request.user.get_full_name|default:request.user.username }}</div>
+  </header>
+  {% for section in sections %}
+    <section class="print-section">
+      <h2>{{ section.title }}</h2>
+      <dl class="detail-grid">
+        {% for f in section.fields %}{% with v=values|get_item:f.name %}
+          <div class="detail{% if f.kind == 'textarea' %} span-2{% endif %}"><dt>{{ f.label }}</dt>
+            <dd>{% if f.kind == 'checkbox' %}{% if v %}Yes{% else %}No{% endif %}{% elif f.kind == 'money' %}{{ v|money|default:"–" }}{% else %}{{ v|default:"–"|linebreaksbr }}{% endif %}</dd></div>
+        {% endwith %}{% endfor %}
+        {% if section.title == 'Dates' %}
+          <div class="detail"><dt>Days pending</dt><dd>{{ claim.get_days_pending|default_if_none:"–" }}</dd></div>
+          <div class="detail"><dt>TAT (closure / DV)</dt><dd>{{ claim.tat_cl|default_if_none:"–" }} / {{ claim.tat_dv|default_if_none:"–" }} days</dd></div>
+        {% endif %}
+      </dl>
+    </section>
+  {% endfor %}
+  {% if history %}
+  <section class="print-section">
+    <h2>Recent history</h2>
+    <table class="print-table">
+      <thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
+      <tbody>{% for g in history %}<tr><td>{{ g.when|date:"d M Y H:i" }}</td><td>{{ g.user }}</td>
+        <td>{{ g.action }}{% for c in g.changes %}<br>{{ c.field_label }}: {{ c.old_value|default:"(empty)" }} → {{ c.new_value|default:"(empty)" }}{% endfor %}</td></tr>{% endfor %}</tbody>
+    </table>
+  </section>
+  {% endif %}
+  <footer class="print-footer small muted">Confidential. Generated from the Novact Claims portal.</footer>
+</body>
+</html>
