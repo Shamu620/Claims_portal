@@ -337,11 +337,11 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
-    # Must be a list/tuple, never a bare string. orjson is several times faster.
+    # Must be a list/tuple, never a bare string.
     "DEFAULT_RENDERER_CLASSES": (
-        ["core.json.ORJSONRenderer", "rest_framework.renderers.BrowsableAPIRenderer"]
+        ["core.json.JSONRenderer", "rest_framework.renderers.BrowsableAPIRenderer"]
         if DEBUG
-        else ["core.json.ORJSONRenderer"]  # no browsable API in production
+        else ["core.json.JSONRenderer"]  # no browsable API in production
     ),
 }
 

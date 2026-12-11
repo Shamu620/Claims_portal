@@ -6,10 +6,10 @@ bookmarked, shared, refreshed and exported ("what I see is what I download").
 import base64
 import datetime
 import hashlib
+import json
 import logging
 from dataclasses import dataclass, field
 
-import orjson
 from django.core.cache import cache
 from django.db import connection
 from django.db.models import Count, F, Q
@@ -297,7 +297,7 @@ def count_for(params, qs, user=None):
         if estimate and estimate >= ESTIMATE_THRESHOLD:
             return estimate, True
     key = 'claims:count:%s:%s' % (_count_generation(),
-                                  hashlib.sha1(orjson.dumps(filters, option=orjson.OPT_SORT_KEYS)).hexdigest())
+                                  hashlib.sha1(json.dumps(filters, sort_keys=True, default=str).encode()).hexdigest())
     total = cache.get(key)
     if total is None:
         total = qs.count()
@@ -323,13 +323,13 @@ def _encode_cursor(value, pk):
         value = value.isoformat()
     elif value is not None and not isinstance(value, (str, int, float)):
         value = str(value)
-    return base64.urlsafe_b64encode(orjson.dumps([value, pk])).decode().rstrip('=')
+    return base64.urlsafe_b64encode(json.dumps([value, pk], separators=(',', ':')).encode()).decode().rstrip('=')
 
 
 def _decode_cursor(token, db_field):
     try:
         raw = base64.urlsafe_b64decode(token + '=' * (-len(token) % 4))
-        value, pk = orjson.loads(raw)
+        value, pk = json.loads(raw)
         pk = int(pk)
     except Exception:
         raise ListParamsError('Invalid page cursor')

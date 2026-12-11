@@ -57,9 +57,11 @@ pythonpath = ["e2e"]
 testpaths = ["e2e"]
 
 [tool.coverage.run]
-source = ["EBIL_CLAIMS"]
+# Package names, not paths: CI runs coverage from inside EBIL_CLAIMS/, where the
+# old path "EBIL_CLAIMS" only matched the settings package (so no app code was measured).
+source_pkgs = ["core", "claim_handling", "user_accounts", "EBIL_CLAIMS"]
 branch = true
-omit = ["*/migrations/*", "*/tests.py", "EBIL_CLAIMS/manage.py", "EBIL_CLAIMS/EBIL_CLAIMS/*sgi.py"]
+omit = ["*/migrations/*", "*/tests.py", "*/tests_*.py", "*/manage.py", "*/EBIL_CLAIMS/*sgi.py", "*/test_settings.py"]
 
 [tool.coverage.report]
 show_missing = true

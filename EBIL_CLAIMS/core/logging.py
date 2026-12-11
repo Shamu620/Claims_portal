@@ -1,8 +1,7 @@
 """Structured JSON logs. Every line carries the request ID (and user ID)."""
 import datetime
+import json
 import logging
-
-import orjson
 
 from .request_context import request_id_var, user_id_var
 
@@ -35,4 +34,4 @@ class JsonFormatter(logging.Formatter):
                     payload[key] = value
         if record.exc_info:
             payload['exc'] = self.formatException(record.exc_info)
-        return orjson.dumps(payload).decode()
+        return json.dumps(payload, ensure_ascii=False, separators=(',', ':'), default=str)

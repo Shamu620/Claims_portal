@@ -37,6 +37,10 @@ else:
     PostgresIndex.create_sql = _create_sql
 
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]  # fast tests
+# The test client speaks plain HTTP. With DEBUG=False (as in CI) the HTTPS
+# redirect would answer every request with a 301 instead of the real page.
+# Everything else (secure cookies, HSTS, CSP) stays as in production.
+SECURE_SSL_REDIRECT = False
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
